@@ -1,4 +1,5 @@
 import {
+  addDays,
   LABEL_COLORS,
   MAX_CALENDARS,
   type Calendar,
@@ -7,7 +8,7 @@ import {
   type LabelColor,
   type RpcParams,
 } from '@ariadne/contracts';
-import { and, asc, eq, gt, isNull, lt, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, isNull, lt, or, type SQL } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import {
   calendarEventNotes,
@@ -20,6 +21,18 @@ import { pages } from '../db/schema.ts';
 import { RpcError } from '../rpc.ts';
 import { searchEvents } from './search.ts';
 import type { ParsedCalendar } from './ics.ts';
+
+const EVENT_FIELDS = {
+  id: calendarEvents.id,
+  calendarId: calendarEvents.calendarId,
+  title: calendarEvents.title,
+  location: calendarEvents.location,
+  attendees: calendarEvents.attendees,
+  allDay: calendarEvents.allDay,
+  start: calendarEvents.start,
+  end: calendarEvents.end,
+  callUrl: calendarEvents.callUrl,
+};
 
 type Row = typeof calendars.$inferSelect;
 
@@ -199,6 +212,49 @@ export class CalendarStore {
     return searchEvents(this.#db, params, this.#now());
   }
 
+  /**
+   * A page of the agenda on shown calendars, including both local days.
+   * All-day ends are exclusive dates. Timed ends are instants, except a
+   * zero-length event right at midnight still belongs to its start day.
+   * Limit in SQL before loading descriptions from potentially large feeds.
+   */
+  agenda(from: string, to: string, offset: number, limit: number) {
+    const until = addDays(to, 1);
+    const midnight = (day: string) => new Date(`${day}T00:00:00`).toISOString();
+    const first = midnight(from);
+    const { allDay, start, end, calendarId, id } = calendarEvents;
+    return this.#db
+      .select({
+        ...EVENT_FIELDS,
+        description: calendarEvents.description,
+        organizer: calendarEvents.organizer,
+        row: calendars,
+      })
+      .from(calendarEvents)
+      .innerJoin(calendars, eq(calendars.id, calendarId))
+      .where(
+        and(
+          eq(calendars.shown, true),
+          or(
+            and(eq(allDay, true), lt(start, until), gt(end, from)),
+            and(
+              eq(allDay, false),
+              lt(start, midnight(until)),
+              or(gt(end, first), gte(start, first)),
+            ),
+          ),
+        ),
+      )
+      .orderBy(start, calendarId, id)
+      .limit(limit)
+      .offset(offset)
+      .all()
+      .map(({ row, ...event }) => ({
+        ...event,
+        calendar: calendarOf(row).name,
+      }));
+  }
+
   /** One event occurrence, or undefined once a fetch dropped it. */
   event(calendarId: string, id: string): CalendarEvent | undefined {
     return this.#events(
@@ -245,15 +301,7 @@ export class CalendarStore {
   #events(where: SQL | undefined): CalendarEvent[] {
     return this.#db
       .select({
-        id: calendarEvents.id,
-        calendarId: calendarEvents.calendarId,
-        title: calendarEvents.title,
-        location: calendarEvents.location,
-        attendees: calendarEvents.attendees,
-        allDay: calendarEvents.allDay,
-        start: calendarEvents.start,
-        end: calendarEvents.end,
-        callUrl: calendarEvents.callUrl,
+        ...EVENT_FIELDS,
         notePageId: pages.id,
       })
       .from(calendarEvents)

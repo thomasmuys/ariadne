@@ -52,8 +52,9 @@ export const archiveGroup: ProjectSettingsGroup = {
       element.className = 'project-delete';
       element.dataset['focusKey'] = 'delete';
       armOnce(element, {
-        armedText: 'Delete? Pages and tasks stay',
-        armedLabel: `Confirm deleting ${project.name}; its pages and tasks stay`,
+        armedText:
+          'Delete project and run copies? Uncommitted work will be lost',
+        armedLabel: `Confirm deleting ${project.name} and its run copies. Uncommitted work will be lost.`,
         onConfirm: () => {
           element.disabled = true;
           context.api

@@ -1,6 +1,9 @@
 -- Older feeds only recorded the series UID in the occurrence id, followed
 -- by "/" and ical.js's date, floating time or UTC recurrence time. New
 -- fetches know the series even when a single event has a date-like UID.
+-- This is a guess for rows stored before: a standalone event whose UID ends in
+-- "/<date>" may be grouped wrongly. The next sync of its calendar replaces
+-- every row (saveFetch) and repairs it.
 UPDATE calendar_events SET series_id = CASE
   WHEN id GLOB '*/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' THEN substr(id, 1, length(id) - 11)
   WHEN id GLOB '*/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' THEN substr(id, 1, length(id) - 20)

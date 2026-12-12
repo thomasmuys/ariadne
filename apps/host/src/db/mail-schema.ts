@@ -1,3 +1,4 @@
+import { isNotNull } from 'drizzle-orm';
 import {
   index,
   integer,
@@ -57,6 +58,8 @@ export const mailMessages = sqliteTable(
      * messages kept from before it was tracked.
      */
     serverSeen: integer('server_seen', { mode: 'boolean' }),
+    /** The next \Seen value to send, null when no local change is waiting. */
+    pendingSeen: integer('pending_seen', { mode: 'boolean' }),
     /** `MailTriage`, or null until triage looked at it. */
     triage: text('triage'),
     /** Triage's one-line summary, written by the model. */
@@ -99,6 +102,9 @@ export const mailMessages = sqliteTable(
   },
   (table) => [
     unique('mail_messages_folder_uid').on(table.folder, table.uid),
+    index('mail_messages_pending_seen')
+      .on(table.folder, table.pendingSeen, table.uid)
+      .where(isNotNull(table.pendingSeen)),
     index('mail_messages_date').on(table.date),
     index('mail_messages_message_id').on(table.messageId),
     index('mail_messages_snoozed_until').on(table.snoozedUntil),

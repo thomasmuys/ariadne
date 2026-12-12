@@ -4,10 +4,11 @@ import { claudeAccess } from '../claude-code/claude-complete.ts';
 import type { HostContext, HostFeature } from '../host-feature.ts';
 import { projectIdentity } from '../identities/store.ts';
 import type { Backlinks } from '../backlinks/backlinks.ts';
-import type { CalendarStore } from '../calendars/store.ts';
+import type { CalendarTools } from '../calendars/mcp.ts';
 import type { MailAgent } from '../mail/agent.ts';
 import { MailStore } from '../mail/store.ts';
 import { workspaceServer } from '../mcp.ts';
+import type { NeedsYou } from '../needs-you/needs-you.ts';
 import type { ProjectTextSearch } from '../project-files/mcp.ts';
 import type { RpcHandlers } from '../rpc.ts';
 import type { UsageReader } from '../usage/mcp.ts';
@@ -26,9 +27,10 @@ type ConversationMethod = Extract<RpcMethodName, `conversations.${string}`>;
 
 /** The tools of other features the chat gets, when the host has them. */
 interface ConversationTools {
+  needsYou?: NeedsYou['waiting'];
   projectFiles?: ProjectTextSearch;
   mail?: MailAgent;
-  calendars?: Pick<CalendarStore, 'list' | 'events' | 'search'>;
+  calendars?: CalendarTools;
   backlinks?: Backlinks;
   usage?: UsageReader;
   /** A project's shared files: the chat's tools, and what undoes their changes. */
@@ -42,6 +44,7 @@ interface ConversationTools {
 export function conversationFeature(
   { db, workspace, clients, tracker, claude, aiModel }: HostContext,
   {
+    needsYou,
     projectFiles,
     mail: mailAgent,
     calendars,
@@ -78,6 +81,7 @@ export function conversationFeature(
   });
   const conversations: Conversations = new Conversations({
     db,
+    projects,
     pages,
     databases,
     tasks,
@@ -107,6 +111,7 @@ export function conversationFeature(
         // No move_conversation: the chat's changes all have Undo under the
         // reply, and the user moves conversations from their header.
         mailSubject: (messageId) => mail.subjectOf(messageId),
+        needsYou,
         projectFiles,
         mail: mailAgent,
         calendars,

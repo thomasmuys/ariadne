@@ -314,6 +314,8 @@ export interface PaletteOptions {
   pageIcon(id: string): string;
   open(hit: PaletteHit): void;
   join?(event: EventSearchHit): void;
+  /** Calendar events alone for a query, to refresh just those rows. */
+  events?(query: FilteredQuery): Promise<PaletteHit[]>;
   onError(error: unknown): void;
 }
 
@@ -329,14 +331,16 @@ export function createPalette(options: PaletteOptions): {
   let active = 0;
   /** Each keystroke asks anew; closing drops every search on its way. */
   const searches = latestAnswer();
-  // Refreshing calendar hits leaves the same query's files and related
-  // hits in place, including results still on their way.
-  const slower = latestAnswer();
+  /** Refreshing only the event rows asks apart from the main search. */
+  const eventAnswers = latestAnswer();
+  /** The query the rows on screen answer, once its search has arrived. */
   let displayed: FilteredQuery | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let returnFocus: HTMLElement | null = null;
   /** Said under the results, such as that Related ones are still coming. */
   let note = '';
+  /** Said about the last key (no call to join); lasts until the next change. */
+  let notice = '';
   /** What the box asks for now, read when it changes. */
   let asked: FilteredQuery = wordsOnly('');
   /** Reads the box, moving filters typed in full into chips. */
@@ -345,7 +349,7 @@ export function createPalette(options: PaletteOptions): {
   const render = () =>
     renderResults(
       options,
-      { hits, active, note },
+      { hits, active, note: notice || note },
       () => options.emptyText?.(asked) ?? emptyText(asked),
       choose,
     );
@@ -359,43 +363,21 @@ export function createPalette(options: PaletteOptions): {
       (found) => {
         // A newer query was typed, or the palette closed, while this one ran.
         if (mine.stale()) return false;
-        const refresh = displayed === query;
-        const keep = refresh ? hits[active] : undefined;
-        hits = refresh
-          ? [
-              ...found,
-              ...hits.filter((hit) => hit.kind === 'file' || hit.related),
-            ]
-          : found;
-        active = keep
-          ? Math.max(
-              0,
-              hits.findIndex(
-                (hit) => hit.kind === keep.kind && hit.id === keep.id,
-              ),
-            )
-          : 0;
-        if (!refresh) note = '';
+        hits = found;
+        active = 0;
+        note = '';
         displayed = query;
         render();
-        if (refresh) return true;
-        const delayed = slower.ask();
+        // The slower sources wait for a pause in typing, not every key.
         setTimeout(() => {
-          if (delayed.stale()) return;
-          addFiles(query, delayed);
-          addRelated(query, delayed);
+          if (mine.stale()) return;
+          addFiles(query, mine);
+          addRelated(query, mine);
         }, SLOW_SOURCES_AFTER_MS);
         return true;
       },
       (error: unknown) => {
-        if (!mine.stale()) {
-          slower.drop();
-          displayed = undefined;
-          hits = [];
-          note = 'Search failed. Try again.';
-          render();
-          options.onError(error);
-        }
+        if (!mine.stale()) options.onError(error);
         return false;
       },
     );
@@ -442,7 +424,9 @@ export function createPalette(options: PaletteOptions): {
   const update = () => {
     clearTimeout(timer);
     running = undefined;
-    slower.drop();
+    displayed = undefined;
+    notice = '';
+    eventAnswers.drop();
     const query = read();
     asked = query;
     const mine = searches.ask();
@@ -480,7 +464,12 @@ export function createPalette(options: PaletteOptions): {
     const hit = hits[index];
     if (!hit) return;
     if (join) {
-      if (!hit.event?.callUrl) return;
+      if (!hit.event?.callUrl) {
+        // Nothing to join: say so and keep the results.
+        notice = 'This event has no call link.';
+        render();
+        return;
+      }
       hide();
       options.join?.(hit.event);
       return;
@@ -508,8 +497,9 @@ export function createPalette(options: PaletteOptions): {
     clearTimeout(timer);
     timer = undefined;
     running = undefined;
+    notice = '';
     searches.drop();
-    slower.drop();
+    eventAnswers.drop();
     // It fades out (styles/motion.css): its field must not keep the keys.
     if (root.contains(document.activeElement)) input.blur();
     root.hidden = true;
@@ -527,6 +517,7 @@ export function createPalette(options: PaletteOptions): {
       if (hits.length === 0) return;
       const step = event.key === 'ArrowDown' ? 1 : -1;
       active = (active + step + hits.length) % hits.length;
+      notice = '';
       render();
     } else if (event.key === 'Enter') {
       event.preventDefault();
@@ -546,17 +537,53 @@ export function createPalette(options: PaletteOptions): {
     });
   });
 
+  /**
+   * Re-asks only for calendar events (a calendar was added, synced or
+   * removed). The other rows, the active one and the typing stay as they
+   * are; a first search still on its way is simply asked again.
+   */
   function refreshEvents(): void {
     const { kind, project } = asked.filters;
     if (
       root.hidden ||
-      !running ||
+      !options.events ||
       project ||
       (kind && kind !== 'event') ||
       commandQuery(asked.words) !== undefined
     )
       return;
-    running = runSearch(asked, searches.ask());
+    if (displayed !== asked) {
+      if (running) running = runSearch(asked, searches.ask());
+      return;
+    }
+    const query = asked;
+    const mine = eventAnswers.ask();
+    options.events(query).then(
+      (events) => {
+        if (mine.stale() || root.hidden || displayed !== query) return;
+        const keep = hits[active];
+        const rest = hits.filter((hit) => hit.kind !== 'event');
+        const first = hits.findIndex((hit) => hit.kind === 'event');
+        const at =
+          first >= 0
+            ? first
+            : rest.findIndex(
+                (hit) =>
+                  hit.kind === 'site' || hit.kind === 'file' || hit.related,
+              );
+        rest.splice(at < 0 ? rest.length : at, 0, ...events);
+        hits = rest;
+        active = Math.max(
+          0,
+          hits.findIndex(
+            (hit) => hit.kind === keep?.kind && hit.id === keep.id,
+          ),
+        );
+        render();
+      },
+      // The rows on screen are still right enough; say nothing.
+      () => {},
+    );
   }
 
   return { show, hide, refreshEvents };

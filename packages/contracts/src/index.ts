@@ -62,6 +62,7 @@ import { AgentNoteEvents, AgentNoteMethods } from './agent-notes.ts';
 import { RewriteEvents, RewriteMethods } from './rewrite.ts';
 import { PromptEvents, PromptMethods } from './prompts.ts';
 import { RunCommentEvents, RunCommentMethods } from './run-comments.ts';
+import { CopyMethods } from './working-copies.ts';
 import { RunEvents, RunMethods } from './runs.ts';
 import { NeedsYouEvents, NeedsYouMethods } from './needs-you.ts';
 import { AgentToldMethods } from './agent-told-methods.ts';
@@ -69,6 +70,10 @@ import {
   RepositoryInstructionsEvents,
   RepositoryInstructionsMethods,
 } from './repository-instructions.ts';
+import {
+  RepositoryCloneEvents,
+  RepositoryCloneMethods,
+} from './repository-clone.ts';
 import { RunSearchMethods } from './run-filters.ts';
 import { RunPlanMethods } from './run-plan.ts';
 import { SavedViewEvents, SavedViewMethods } from './saved-views.ts';
@@ -156,9 +161,11 @@ export * from './agent-notes.ts';
 export * from './rewrite.ts';
 export * from './prompts.ts';
 export * from './runs.ts';
+export * from './working-copies.ts';
 export * from './run-cloud.ts';
 export * from './agent-told.ts';
 export * from './repository-instructions.ts';
+export * from './repository-clone.ts';
 export * from './run-attention.ts';
 export * from './needs-you.ts';
 export * from './run-filters.ts';
@@ -369,6 +376,7 @@ export const HostEvent = z.discriminatedUnion('event', [
   ...SharedFileEvents,
   ...AgentNoteEvents,
   ...RepositoryInstructionsEvents,
+  ...RepositoryCloneEvents,
   ...SampleEvents,
   ...ShortcutEvents,
   ...CommentEvents,
@@ -447,9 +455,11 @@ export const RpcMethods = {
   ...ToolInstallMethods,
   ...CommentMethods,
   ...RunMethods,
+  ...CopyMethods,
   ...NeedsYouMethods,
   ...AgentToldMethods,
   ...RepositoryInstructionsMethods,
+  ...RepositoryCloneMethods,
   ...RunSearchMethods,
   ...RunPlanMethods,
   ...RunCommentMethods,

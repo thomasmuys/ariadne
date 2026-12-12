@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "3e105465-8da5-41f8-9348-75b66ccac54a",
+  "id": "d36ca2dc-5c05-4a69-a7cf-52027be9d65f",
   "prevId": "bb6a9f76-d192-4ba4-b433-949d525201f5",
   "tables": {
     "agent_run_events": {
@@ -973,6 +973,20 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'[]'"
+        },
+        "cloned_from": {
+          "name": "cloned_from",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "default_branch": {
+          "name": "default_branch",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {},
@@ -2797,13 +2811,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
-        },
-        "series_id": {
-          "name": "series_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
           "autoincrement": false
         },
         "title": {

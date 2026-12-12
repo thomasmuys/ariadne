@@ -9,7 +9,9 @@ A project groups pages, tasks, saved task views and agent runs around one goal, 
 1. Choose **+** (Create or edit projects) at the end of the project rail. Projects lists every project with how many folders it links, **Open** and **Settings**.
 2. Type a name, such as "Ember Run", and press Enter.
 
-Everything about a project (its name, tile, folders, AI model, identity and cloud runs) is in its settings: [Settings › General › Projects](/settings/general#projects). Right-click its tile and choose **Edit project…**, choose **Settings** next to it in Projects, choose **Edit project** on its home, or press Ctrl+K and type `project settings`.
+You can also [ask the assistant](/use/assistant#set-up-a-project) to set up a project with pages and tasks, rename it, change its description or tile, or move it in the list.
+
+You can edit the project’s name, description, tile, folders, AI model, identity and cloud runs in [Settings › General › Projects](/settings/general#projects). Right-click its tile and choose **Edit project…**, choose **Settings** next to it in Projects, choose **Edit project** on its home, or press Ctrl+K and type `project settings`.
 
 ## Give a project an icon and a colour
 
@@ -21,6 +23,28 @@ Each project shows in the rail as a square tile: its icon, or else the first let
 ## Link folders
 
 In the project's settings, choose **Link folder…** under **Folders** and pick a folder, such as your game's repository. A project can have several. Linked folders are where [agent runs](/use/agent-runs) work, and agents started in one of those folders see only that project's pages and tasks. Commits and pull requests that mention a task's key (`T-3`) show on that task; see [Tasks › Code](/use/tasks#code).
+
+## Clone a repository
+
+To get a repository that isn't on your computer yet, choose **Add repository…** under **Folders** in the project's settings, or press Ctrl+K and type `add repository`.
+
+1. Type or paste its address: a GitHub link such as `https://github.com/acme/game`, an SSH address such as `git@github.com:acme/game.git`, or just `acme/game` for GitHub. A link to a file on GitHub works too.
+2. Ariadne suggests a new folder, `Code/<name>` in your home folder (`game-2` when that one already holds files). **Change…** picks another place for it. The dialog says who it clones as: the project's [identity](#choose-who-a-project-works-as) and its GitHub account, so a private repository of your work account comes down as that account.
+3. Choose **Clone** (or press Enter). The dialog shows each step with how far it is and how fast: Connecting, Preparing, Downloading, Writing files, and **Downloading large files** for a repository that keeps them in Git LFS. **Cancel clone** stops it and removes what it wrote; a folder that was there before stays, empty. You can **Close** the dialog: the clone goes on, and its progress shows under **Folders** in every window, with **Cancel**.
+
+![Add repository… after cloning Hello-World into Ember Run, with the new folder listed under Folders as cloned](/shots/clone-repository.png)
+
+When it is done, the folder is linked to the project, and **Folders** shows where it came from and its default branch, such as _Cloned from github.com/acme/game · default branch main_. **Open folder** shows it in your file manager.
+
+If it fails, nothing is left behind, and Ariadne says why in plain words with the fix:
+
+- the identity can't get the repository (private, a wrong address, or not signed in): **Sign in as …** opens [Settings › Identities](/settings/ai#identities);
+- the folder can't be written or the disk is full: **Pick another folder**;
+- no connection, or anything else: **Try again**.
+
+If the project is deleted while its repository clones, the finished folder is kept and Ariadne says where it is, so you can link it to another project.
+
+A clone that failed stays under **Folders** with its fix and **Dismiss** until you deal with it. A repository that uses Git LFS when Git LFS isn't installed is cloned anyway, with a note that its large files are placeholders until you install Git LFS. Ariadne only takes https and SSH addresses, and asks you to leave a password or token out of the address: sign the identity in instead.
 
 ## Choose a project's AI model
 
@@ -54,7 +78,7 @@ When a project is done, archive it instead of deleting it. Right-click its tile 
 
 An archived project leaves the rail, the project menus, **All projects**, Home, the daily note and search. Nothing is deleted: its pages, tasks, folders and settings stay as they were. Agents can't start runs in it until you bring it back.
 
-To read it, open Projects (**+**) and find it under **Archived projects**: **Open** shows its pages and tasks, with _(archived)_ after its name at the top of the sidebar. **Restore** puts it back in the rail where it was, and **Delete project** (press it twice) deletes it; its pages and tasks stay, in no project. Its settings can still be changed: pick it in [Settings › General › Projects](/settings/general#projects), where **Restore project** brings it back too. **Restore project** followed by its name in Ctrl+K works too.
+To read it, open Projects (**+**) and find it under **Archived projects**: **Open** shows its pages and tasks, with _(archived)_ after its name at the top of the sidebar. **Restore** puts it back in the rail where it was, and **Delete project** (press it twice) deletes it; its pages and tasks stay, in no project. Deleting removes the project’s [run working copies](/settings/ai#working-copies), including uncommitted changes in them. Your linked folders and Git branches stay. Its settings can still be changed: pick it in [Settings › General › Projects](/settings/general#projects), where **Restore project** brings it back too. **Restore project** followed by its name in Ctrl+K works too.
 
 ## Project home
 

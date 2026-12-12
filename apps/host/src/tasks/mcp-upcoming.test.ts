@@ -66,15 +66,13 @@ beforeEach(async () => {
   projects = new ProjectStore(database.db, pages, tasks);
   events = [];
   store = new CalendarStore(database.db);
+  vi.spyOn(store, 'list').mockReturnValue([work, hidden]);
+  vi.spyOn(store, 'events').mockImplementation(() => events);
   const server = workspaceServer({
     pages,
     tasks,
     projects,
-    calendars: {
-      list: () => [work, hidden],
-      events: () => events,
-      search: (params) => store.search(params),
-    },
+    calendars: { store, alertSetting: vi.fn(), setAlertSetting: vi.fn() },
   });
   const [serverSide, clientSide] = InMemoryTransport.createLinkedPair();
   client = new Client({ name: 'test', version: '0' });

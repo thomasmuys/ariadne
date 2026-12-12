@@ -50,6 +50,21 @@ const eventHit = (event: EventSearchHit): PaletteHit => ({
   tag: 'Event',
 });
 
+/** Only the calendar events a search of every kind would list. */
+export async function searchEventHits(
+  api: Api,
+  { words, filters }: FilteredQuery,
+): Promise<PaletteHit[]> {
+  const limit = sourceLimits(filters).event;
+  if (limit <= 0) return [];
+  const found = await api.call('calendars.search', {
+    query: words,
+    ...hostSpan(filters),
+    limit,
+  });
+  return found.map(eventHit);
+}
+
 /** Most agent runs the palette lists for one search of every kind. */
 const MAX_RUN_HITS = 5;
 

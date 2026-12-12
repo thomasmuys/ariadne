@@ -10,7 +10,7 @@ it('indexes a saved calendar and groups its occurrences before the first sync', 
   const dir = mkdtempSync(join(tmpdir(), 'calendar-search-'));
   const path = join(dir, 'workspace.sqlite');
   const old = openDatabase(path, {
-    migrationsFolder: migrationsBefore(dir, '0112_calendar_series'),
+    migrationsFolder: migrationsBefore(dir, '0115_calendar_series'),
   });
   try {
     const { id } = new CalendarStore(old.db).add('');

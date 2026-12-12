@@ -22,7 +22,7 @@ import type { Command } from './commands/registry.ts';
 import { currentView } from './current-view.ts';
 import { didAction } from './tips/actions.ts';
 import { MAX_FILE_HITS, queueFileSearch, wantsFiles } from './palette-files.ts';
-import { hostSpan, searchHost } from './palette-sources.ts';
+import { hostSpan, searchEventHits, searchHost } from './palette-sources.ts';
 import { recentHits, startOrder, suggestedHits } from './palette-start.ts';
 import { withLocalTitle } from './page-tree/local-title.ts';
 import {
@@ -169,6 +169,7 @@ export function createSearchPalette(
     most: ({ filters }) => (hasFilters(filters) ? MAX_NARROWED_HITS : MAX_HITS),
     start: () => startHits(shell, options, mac),
     pageIcon: (id) => shell.pagesById.get(id)?.icon ?? '',
+    events: (query) => searchEventHits(api, query),
     join: (event) => joinCall(api, event, shell.showError),
     open: (hit) => openHit(shell, options, hit, openTabs()),
     onError: shell.showError,

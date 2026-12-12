@@ -12,6 +12,9 @@ interface Match extends Omit<EventSearchHit, 'allDay'> {
   seriesId: string | null;
 }
 
+/** Occurrences looked at per wanted hit, so a huge feed can't be walked whole. */
+const SCAN_PER_HIT = 50;
+
 /**
  * Filter occurrences before choosing one per series: a rescheduled meeting
  * may have a different room, title or day. A meeting still in progress
@@ -51,7 +54,11 @@ export function searchEvents(
     );
   const hits: EventSearchHit[] = [];
   const seen = new Set<string>();
+  let scanned = 0;
   for (const { seriesId, allDay, ...event } of rows) {
+    // A series with thousands of matching occurrences stops here: its
+    // best ones came first.
+    if (++scanned > limit * SCAN_PER_HIT) break;
     if (seriesId !== null) {
       const key = `${event.calendarId}/${seriesId}`;
       if (seen.has(key)) continue;

@@ -43,11 +43,21 @@ export function handleDesktopActions({
             buttonLabel: 'Share',
             properties: ['openDirectory', 'createDirectory'],
           }
-        : {
-            title: 'Link folders to the project',
-            buttonLabel: 'Link',
-            properties: ['openDirectory', 'multiSelections', 'createDirectory'],
-          };
+        : purpose === 'clone'
+          ? {
+              title: 'Choose where to clone the repository',
+              buttonLabel: 'Choose',
+              properties: ['openDirectory', 'createDirectory'],
+            }
+          : {
+              title: 'Link folders to the project',
+              buttonLabel: 'Link',
+              properties: [
+                'openDirectory',
+                'multiSelections',
+                'createDirectory',
+              ],
+            };
     const { canceled, filePaths } = window
       ? await dialog.showOpenDialog(window, options)
       : await dialog.showOpenDialog(options);

@@ -25,19 +25,16 @@ export interface SeenState {
 
 /**
  * A kept message's read state after a check that found `server` on the
- * server. Only a change there since the last check counts, so reading in
- * Ariadne (which leaves the server's flag alone) or marking unread here
- * lasts until the message is read or marked unread elsewhere. Rows from
- * before the flag was tracked only ever turn read. A message the user
- * opened during the check stays as they left it.
+ * server. Only a change there counts, preserving local snooze wakeups
+ * and reads from before Ariadne synced them. A pending write always wins.
  */
 export function mergeSeen(
   row: SeenState,
   server: boolean,
-  touched: boolean,
+  pending: boolean,
 ): SeenState {
   if (row.serverSeen === server) return row;
-  if (touched) return { seen: row.seen, serverSeen: server };
+  if (pending) return { seen: row.seen, serverSeen: server };
   const seen = row.serverSeen === null ? row.seen || server : server;
   return { seen, serverSeen: server };
 }
@@ -98,7 +95,6 @@ export function updateSeen(
   tx: Tx,
   folder: MailFolder,
   seen: ReadonlyMap<number, boolean>,
-  touched: ReadonlySet<number>,
 ): void {
   const here = eq(mailMessages.folder, folder);
   const rows = tx
@@ -106,6 +102,7 @@ export function updateSeen(
       uid: mailMessages.uid,
       seen: mailMessages.seen,
       serverSeen: mailMessages.serverSeen,
+      pendingSeen: mailMessages.pendingSeen,
     })
     .from(mailMessages)
     .where(here)
@@ -113,7 +110,7 @@ export function updateSeen(
   for (const row of rows) {
     const server = seen.get(row.uid);
     if (server === undefined) continue;
-    const next = mergeSeen(row, server, touched.has(row.uid));
+    const next = mergeSeen(row, server, row.pendingSeen !== null);
     if (next === row) continue;
     tx.update(mailMessages)
       .set(next)

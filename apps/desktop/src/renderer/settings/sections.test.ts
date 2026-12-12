@@ -25,7 +25,7 @@ function mount(
   const errors: unknown[] = [];
   const context: SettingsContext = {
     api: { call, onHostEvent: () => () => {} } as never,
-    commands: { run: vi.fn() } as never,
+    commands: { run: vi.fn(), add: vi.fn() } as never,
     onError: (error) => errors.push(error),
     connected: () => online.value,
     attention: vi.fn(),
@@ -87,7 +87,13 @@ describe('each setting the Settings search finds', () => {
 describe('Agents', () => {
   it('loads the queue limit when shown, asks nothing while offline, and links to cloud runs', async () => {
     const online = { value: false };
-    const call = vi.fn(() => Promise.resolve({ limit: 2 }));
+    const call = vi.fn((method: string) =>
+      Promise.resolve(
+        method === 'runs.workingCopies'
+          ? { copies: [], more: false, days: 0 }
+          : { limit: 2 },
+      ),
+    );
     const t = mount(agentsSection, call, online);
     const select = t.root.querySelector<Picker>('#queue-limit')!;
     t.part.show?.();
@@ -104,6 +110,20 @@ describe('Agents', () => {
     );
     t.part.setConnected?.(false);
     expect(select.disabled).toBe(true);
+  });
+
+  it('adds a command that opens the working copies list', () => {
+    const t = mount(
+      agentsSection,
+      vi.fn(() => Promise.resolve({})),
+    );
+    const add = vi.mocked(t.context.commands.add);
+    const command = add.mock.calls.find(
+      (call) => call[0]?.id === 'runs.working-copies',
+    )?.[0];
+    expect(command).toBeDefined();
+    command!.run();
+    expect(t.context.open).toHaveBeenCalledWith('agents#working-copies');
   });
 });
 

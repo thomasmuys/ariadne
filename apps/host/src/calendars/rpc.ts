@@ -1,9 +1,10 @@
-import type { RpcMethodName } from '@ariadne/contracts';
+import type { MeetingAlertSetting, RpcMethodName } from '@ariadne/contracts';
 import type { HostContext, HostFeature } from '../host-feature.ts';
 import { DueClock } from '../due-clock.ts';
 import { WebFetcher } from '../web-fetch.ts';
 import { MeetingAlerts } from './alerts.ts';
 import { shiftDay } from './ics.ts';
+import type { CalendarTools } from './mcp.ts';
 import { MeetingNotes } from './meeting-notes.ts';
 import { CalendarStore } from './store.ts';
 import { CalendarSync } from './sync.ts';
@@ -35,7 +36,7 @@ export function calendarFeature(
     timers = true,
   }: CalendarFeatureOptions = {},
 ): HostFeature<Extract<RpcMethodName, `calendars.${string}`>> & {
-  agentTools: { calendars: CalendarStore };
+  agentTools: { calendars: CalendarTools };
   alerts: DueClock;
 } {
   const store = new CalendarStore(db, now);
@@ -58,6 +59,19 @@ export function calendarFeature(
       }),
   });
   if (timers) alertClock.every();
+  const alertSetting = () => ({ minutes: alerts.minutes() });
+  const setAlertSetting = ({ minutes }: { minutes: MeetingAlertSetting }) => {
+    alerts.setMinutes(minutes);
+    const setting = alertSetting();
+    // Every window's Settings, including changes made by an agent.
+    clients.broadcast({
+      type: 'event',
+      event: 'calendars.alertSettingChanged',
+      data: setting,
+    });
+    alertClock.check();
+    return setting;
+  };
   return {
     handlers: {
       'calendars.list': () => store.list(),
@@ -93,21 +107,11 @@ export function calendarFeature(
         if (opened.created) changed();
         return opened;
       },
-      'calendars.alertSetting': () => ({ minutes: alerts.minutes() }),
-      'calendars.setAlertSetting': ({ minutes }) => {
-        alerts.setMinutes(minutes);
-        // Every window's Settings, the one that changed it too.
-        clients.broadcast({
-          type: 'event',
-          event: 'calendars.alertSettingChanged',
-          data: { minutes },
-        });
-        alertClock.check();
-        return { minutes };
-      },
+      'calendars.alertSetting': alertSetting,
+      'calendars.setAlertSetting': setAlertSetting,
       'calendars.takeAlerts': () => alerts.take(now()),
     },
-    agentTools: { calendars: store },
+    agentTools: { calendars: { store, alertSetting, setAlertSetting } },
     alerts: alertClock,
     async close() {
       alertClock.close();

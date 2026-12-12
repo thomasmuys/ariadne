@@ -52,6 +52,10 @@ export const projectFolders = sqliteTable(
       .$type<string[]>()
       .notNull()
       .default([]),
+    /** The address Ariadne cloned it from (#1199); null for one linked by hand. */
+    clonedFrom: text('cloned_from'),
+    /** The server's default branch when it was cloned; null when unknown. */
+    defaultBranch: text('default_branch'),
   },
   (table) => [primaryKey({ columns: [table.projectId, table.path] })],
 );

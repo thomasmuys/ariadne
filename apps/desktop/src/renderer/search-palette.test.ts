@@ -662,6 +662,46 @@ describe('calendar events in search', () => {
     expect(methods(t.call)).not.toContain('search.meaning');
   });
 
+  it('refreshes only the event rows, and keeps them when that fails', async () => {
+    const t = setUp();
+    t.answers['calendars.search'] = [review];
+    await t.type('review');
+    t.call.mockClear();
+    t.answers['calendars.search'] = Promise.reject(new Error('host busy'));
+    t.changed();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(methods(t.call)).toEqual(['calendars.search']);
+    expect(
+      t.rows().filter((row) => row.includes('Design review')),
+    ).toHaveLength(1);
+    expect(t.shell.showError).not.toHaveBeenCalled();
+  });
+
+  it('asks again when a calendar changes before the first answer', async () => {
+    const t = setUp();
+    const first = Promise.withResolvers<unknown>();
+    t.answers['calendars.search'] = first.promise;
+    await t.type('event:');
+    t.answers['calendars.search'] = [];
+    t.changed();
+    await vi.advanceTimersByTimeAsync(1);
+    first.resolve([review]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(t.rows()).toHaveLength(0);
+  });
+
+  it('says when Alt+Enter finds no call to join', async () => {
+    const t = setUp();
+    t.answers['calendars.search'] = [{ ...review, callUrl: null }];
+    await t.type('event:');
+    await press('Enter', { altKey: true });
+    expect(t.openExternal).not.toHaveBeenCalled();
+    expect(document.querySelector('.palette-note')?.textContent).toContain(
+      'no call link',
+    );
+    expect(t.rows()).toHaveLength(1);
+  });
+
   it('explains why a project excludes calendar events', async () => {
     const t = setUp();
     await t.type('event: #ember run review');

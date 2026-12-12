@@ -17,8 +17,7 @@ import { registerBacklinkTools } from './backlinks/mcp.ts';
 import type { ArtifactStore } from './artifacts/store.ts';
 import type { FileLookup } from './files/markdown.ts';
 import type { BrowserTabs } from './browser/bridge.ts';
-import { registerEventSearch } from './calendars/mcp.ts';
-import type { CalendarStore } from './calendars/store.ts';
+import { registerCalendarTools, type CalendarTools } from './calendars/mcp.ts';
 import { registerDiagnosticsTools } from './diagnostics/mcp.ts';
 import type { DiagnosticsLog } from './diagnostics/log.ts';
 import { registerBrowserTools } from './browser/mcp.ts';
@@ -48,6 +47,8 @@ import {
 import { registerTaskTools } from './tasks/mcp.ts';
 import type { MailAgent } from './mail/agent.ts';
 import { registerMailTools } from './mail/mcp.ts';
+import { registerNeedsYouTool } from './needs-you/mcp.ts';
+import type { NeedsYou } from './needs-you/needs-you.ts';
 import { storedMarkdown } from './stored-markdown.ts';
 import { labelNames } from './tasks/label-names.ts';
 import { EditError, editPage, replaceText } from './page-edit.ts';
@@ -121,12 +122,14 @@ export interface McpOptions {
   projectFiles?: ProjectTextSearch;
   /** Search over agent runs; agents get a tool to find runs when given. */
   runSearch?: RunFinder;
+  /** What waits on the user. Only the user can answer. */
+  needsYou?: NeedsYou['waiting'];
   /** Search over conversations; agents get a tool to find them when given. */
   conversationSearch?: ConversationFinder;
   /** Moves conversations between projects; agents get a tool for it when given. */
   conversationMoves?: ConversationMover;
-  /** The user's calendars; Upcoming lists their events when given. */
-  calendars?: Pick<CalendarStore, 'list' | 'events' | 'search'>;
+  /** The user's agenda and meeting notification setting. */
+  calendars?: CalendarTools;
   /** Backlinks' passages and unlinked mentions; agents get tools for them when given. */
   backlinks?: Backlinks;
   /** AI usage and plan limits, as the Usage view shows them; agents get tools when given. */
@@ -202,12 +205,13 @@ export interface WorkspaceTools {
   activity?: ProjectActivity | undefined;
   /** Search over agent runs. Only agents get it for now. */
   runSearch?: RunFinder | undefined;
+  needsYou?: NeedsYou['waiting'] | undefined;
   /** Search over conversations with the assistant, for agents and the chat. */
   conversationSearch?: ConversationFinder | undefined;
   /** Moves conversations between projects, for agents and the chat. */
   conversationMoves?: ConversationMover | undefined;
-  /** The user's calendars, for the events Upcoming lists. */
-  calendars?: Pick<CalendarStore, 'list' | 'events' | 'search'> | undefined;
+  /** The user's agenda, also read by Upcoming, and meeting notifications. */
+  calendars?: CalendarTools | undefined;
   /** Backlinks' passages and unlinked mentions, for agents and the chat. */
   backlinks?: Backlinks | undefined;
   /** AI usage and plan limits, for agents and the chat. */
@@ -246,9 +250,6 @@ export function workspaceServer({
   files,
   diagnostics,
   projectFiles,
-  runSearch,
-  conversationSearch,
-  conversationMoves,
   calendars,
   backlinks,
   usage,
@@ -257,6 +258,7 @@ export function workspaceServer({
   sharedFiles,
   actor = { kind: 'agent', name: null, runId: null },
   userOnly = () => undefined,
+  ...work
 }: WorkspaceTools): McpServer {
   const server = new McpServer({ name: 'ariadne', version: '0.1.0' });
   if (around) hookTools(server, around);
@@ -499,10 +501,10 @@ export function workspaceServer({
     scope,
     files,
     origin: new ActorOrigin(actor),
-    calendars,
+    calendars: calendars?.store,
     projects: projects && (() => projects.list()),
   });
-  if (calendars) registerEventSearch(server, calendars);
+  registerCalendarTools(server, calendars);
   if (comments) registerCommentTools(server, comments, pages);
   if (projects)
     registerProjectTools(server, { projects, pages, tasks, sharedFolders });
@@ -514,12 +516,7 @@ export function workspaceServer({
   registerAboutAriadne(server, { diagnostics, usage, projects });
   if (mail) registerMailTools(server, mail, actor);
   registerRememberTool(server, { memory, actor, guard });
-  registerPastWork(server, {
-    runSearch,
-    conversationSearch,
-    conversationMoves,
-    projects,
-  });
+  registerWorkTools(server, { ...work, projects });
   return server;
 }
 
@@ -536,19 +533,25 @@ function registerFolderTools(
   if (sharedFiles) registerSharedFileTools(server, sharedFiles, projects);
 }
 
-/** Tools that find past agent runs and conversations, when their searches are given. */
-function registerPastWork(
+/** Tools for agent runs, what waits on the user and conversations. */
+function registerWorkTools(
   server: McpServer,
   {
+    needsYou,
     runSearch,
     conversationSearch,
     conversationMoves,
     projects,
   }: Pick<
     WorkspaceTools,
-    'runSearch' | 'conversationSearch' | 'conversationMoves' | 'projects'
+    | 'needsYou'
+    | 'runSearch'
+    | 'conversationSearch'
+    | 'conversationMoves'
+    | 'projects'
   >,
 ): void {
+  if (needsYou) registerNeedsYouTool(server, needsYou, projects);
   if (runSearch) registerRunTools(server, runSearch, projects);
   if (conversationSearch)
     registerConversationTools(server, {
