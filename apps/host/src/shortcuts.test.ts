@@ -149,7 +149,7 @@ describe('ShortcutStore', () => {
     expect(RecentTarget.safeParse({ kind: 'mail', id: '12' }).success).toBe(
       true,
     );
-    for (const id of ['0', '012', '1.5', 'x', '12 ', '1'.repeat(17), run]) {
+    for (const id of ['0', '012', '1.5', 'x', '12 ', '1'.repeat(16), run]) {
       expect(RecentTarget.safeParse({ kind: 'mail', id }).success).toBe(false);
     }
     expect(RecentTarget.safeParse({ kind: 'run', id: run }).success).toBe(true);

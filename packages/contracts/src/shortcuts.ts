@@ -27,7 +27,7 @@ export const RecentTarget = z.union([
   z.object({ kind: z.literal('run'), id: z.uuid() }),
   z.object({
     kind: z.literal('mail'),
-    id: z.string().regex(/^[1-9]\d{0,15}$/),
+    id: z.string().regex(/^[1-9]\d{0,14}$/),
   }),
 ]);
 export type RecentTarget = z.infer<typeof RecentTarget>;

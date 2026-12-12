@@ -63,8 +63,8 @@ const orphans = (table: 'favourites' | 'recent_items') => `
            (SELECT value FROM task_trash, json_each(task_trash.task_ids)))
      OR (kind = 'conversation'
          AND item_id NOT IN (SELECT id FROM conversations))
-     OR (kind = 'mail'
-         AND item_id NOT IN (SELECT CAST(id AS TEXT) FROM mail_messages))
+     OR (kind = 'mail' AND NOT EXISTS
+           (SELECT 1 FROM mail_messages m WHERE m.id = CAST(item_id AS INTEGER)))
      OR (kind = 'run' AND item_id NOT IN (SELECT id FROM agent_runs))`;
 
 function toItem<Kind extends RecentKind>(

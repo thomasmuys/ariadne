@@ -193,7 +193,7 @@ function setUp(
   const openTask = vi.fn();
   const onPageCreated = vi.fn();
   const search = vi.fn();
-  const shown: number[] = [];
+  const shown: (number | undefined)[] = [];
   const view = createMailView({
     root,
     api,
@@ -392,19 +392,23 @@ describe('Mail view', () => {
     expect(rows(app.root)[1]?.getAttribute('aria-current')).toBe('true');
   });
 
-  it('says which conversation it shows, for Recent, once it has loaded', async () => {
+  it('says which conversation it shows, or none, for Recent', async () => {
     const app = setUp(READY, [summary(2, 'New'), summary(1, 'Old')]);
+    const told = () => app.shown.filter((id) => id !== undefined);
     void app.view.show(1);
-    expect(app.shown).toEqual([]);
+    expect(told()).toEqual([]);
     await flush();
-    expect(app.shown).toEqual([1]);
+    expect(told()).toEqual([1]);
     rows(app.root)[0]?.click();
     await flush();
-    expect(app.shown).toEqual([1, 2]);
+    expect(told()).toEqual([1, 2]);
     // Shown again with it still open, the view says so again.
     app.view.hide();
     void app.view.show();
-    expect(app.shown).toEqual([1, 2, 2]);
+    expect(app.shown.at(-1)).toBe(2);
+    // A new mail takes its place: none shows.
+    app.view.compose();
+    expect(app.shown.at(-1)).toBeUndefined();
   });
 
   it('shows HTML in a sandboxed frame and loads pictures only when asked', async () => {

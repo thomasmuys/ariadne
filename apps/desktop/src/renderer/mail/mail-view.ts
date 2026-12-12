@@ -72,8 +72,11 @@ export interface MailViewOptions {
   aiChoice(): AiChoice;
   /** Opens Ctrl+K search narrowed to mail. */
   search(): void;
-  /** The view shows conversation `id` (the id of one of its messages). */
-  onShown?(id: number): void;
+  /**
+   * The view shows conversation `id` (the id of one of its messages), or
+   * none (a new mail, another folder, the open one gone).
+   */
+  onShown?(id: number | undefined): void;
   onError(error: unknown): void;
 }
 
@@ -417,7 +420,11 @@ export function createMailView(options: MailViewOptions): MailView {
   const { root, api, onError } = options;
   const state = hiddenState();
   const answers = mailAnswers(state);
-  const render = () => draw(layout, state);
+  const render = () => {
+    draw(layout, state);
+    if (state.visible && state.openId === undefined)
+      options.onShown?.(undefined);
+  };
   const parts = { state, answers, render, layout: () => layout };
 
   const { apply, loadStatus, loadList, sync } = inboxLoads({

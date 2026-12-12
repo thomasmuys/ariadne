@@ -73,7 +73,7 @@ function viewOptions(
       lastAiChoice(localStorage),
     onError: (error) => shell.showError(error),
     search: () => void shell.commands.run(SEARCH_MAIL),
-    onShown: (id) => recent?.shown(String(id)),
+    onShown: (id) => recent?.shown(id === undefined ? undefined : String(id)),
   };
 }
 

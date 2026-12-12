@@ -1,7 +1,8 @@
 import type { RecentItem } from '@ariadne/contracts';
 import type { Command } from './commands/registry.ts';
 import { CHAT_TAG, RUN_TAG } from './palette-sources.ts';
-import { commandHit, type PaletteHit } from './palette.ts';
+import { subjectLine } from './mail/sender.ts';
+import { commandHit, MAIL_TAG, type PaletteHit } from './palette.ts';
 import { TASK_KEY_COMMANDS } from './task-keys/task-key-commands.ts';
 
 /** Most items the palette lists under Recent before anything is typed. */
@@ -24,9 +25,9 @@ function openedHit(item: RecentItem): PaletteHit {
       return {
         kind: 'mail',
         id,
-        title: title || '(no subject)',
+        title: subjectLine(title),
         snippet: '',
-        tag: 'Mail',
+        tag: MAIL_TAG,
       };
     case 'run':
       return { kind: 'run', id, title, snippet: '', tag: RUN_TAG };

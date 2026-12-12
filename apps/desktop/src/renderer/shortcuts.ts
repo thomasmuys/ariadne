@@ -10,6 +10,7 @@ import { el } from './dom.ts';
 import { prependIcon } from './page-icons/icon-label.ts';
 import { latestAnswer, type Asked } from './latest-answer.ts';
 import { icon } from './icons.ts';
+import { subjectLine } from './mail/sender.ts';
 
 export interface ShortcutsOptions {
   /** Where Favourites and Recent are drawn. */
@@ -81,7 +82,7 @@ const KIND_MARKS = {
 
 /** The title an item shows when it has none of its own. */
 const untitled = (kind: RecentItem['kind']) =>
-  kind === 'mail' ? '(no subject)' : 'Untitled';
+  kind === 'mail' ? subjectLine('') : 'Untitled';
 
 /** Whether Favourites can hold the item: messages and runs only show in Recent. */
 const canStar = (target: RecentTarget): target is ShortcutTarget =>
@@ -345,7 +346,7 @@ export function createShortcuts({
         shown(id) {
           const target: RecentTarget | undefined =
             id === undefined ? undefined : { kind, id };
-          if (target && same(current, target)) return;
+          if (target ? same(current, target) : current === undefined) return;
           current = target;
           render();
           if (target) opened(target);

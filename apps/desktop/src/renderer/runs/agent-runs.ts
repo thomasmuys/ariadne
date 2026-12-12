@@ -60,10 +60,8 @@ export function createAgentRuns(options: AgentRunsOptions): AgentRuns {
         taskOf: (id) => shell.taskList.find((task) => task.id === id),
         openUrl: (url) => void api.openWebLink(url).catch(onError),
         improve: options.improve,
-        onShow: (id) => {
-          badge.seen(id);
-          recent?.shown(id);
-        },
+        onShow: (id) => badge.seen(id),
+        onShown: (id) => recent?.shown(id),
         planLinks: {
           tasks: () => shell.taskList,
           takeTasks: (tasks) => shell.takeTasks(tasks),
