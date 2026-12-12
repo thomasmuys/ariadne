@@ -88,6 +88,7 @@ export function createPageActions(
     const before = pagePlace(shell.pages, page);
     const moved = await move(id, target);
     if (!moved) return;
+    didAction('page-moved');
     const elsewhere =
       shell.selectedProject !== undefined &&
       moved.projectId !== shell.selectedProject;
@@ -113,7 +114,6 @@ export function createPageActions(
 
   async function move(id: string, target: MoveTarget) {
     const changed = await api.call('pages.move', { id, ...target });
-    didAction('page-moved');
     // A move never changes titles, and a rename may have landed meanwhile.
     const byId = new Map(changed.map((p) => [p.id, p]));
     shell.pages = shell.pages.map((p) => {
