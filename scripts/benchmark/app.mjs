@@ -277,3 +277,35 @@ export async function connectAgent({ url, token }) {
     close: () => socket.close(),
   };
 }
+
+/**
+ * The working set of the app's own processes in KB, by Electron's kind
+ * (`Browser` for main, `Tab`, `GPU`, `Utility`); the host is not one.
+ */
+export async function processMemoryKb(app) {
+  const metrics = await app.evaluate(({ app: electronApp }) =>
+    electronApp.getAppMetrics().map((metric) => ({
+      type: metric.type,
+      kb: metric.memory.workingSetSize,
+    })),
+  );
+  const byType = new Map();
+  for (const { type, kb } of metrics)
+    byType.set(type, (byType.get(type) ?? 0) + kb);
+  return byType;
+}
+
+/** A line for each kind of process in `byType`, and their sum in MB. */
+export function noteProcessMemory(report, byType, id, where) {
+  let total = 0;
+  for (const [type, kb] of [...byType].sort(([a], [b]) => a.localeCompare(b))) {
+    report.note(
+      `${id}.${type}`,
+      `${type} process memory${where}`,
+      kb / 1024,
+      'MB',
+    );
+    total += kb;
+  }
+  return total / 1024;
+}

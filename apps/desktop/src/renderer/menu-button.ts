@@ -76,6 +76,18 @@ export function createMenu<C extends MenuChoice>({
 
   const isOpen = () => !menu.hidden;
 
+  /**
+   * A press elsewhere closes it. Listened for only while it is open: a
+   * listener kept on the document would keep every menu a view ever made,
+   * and what its choices read, after the view is gone (#1087).
+   */
+  function pressOutside(event: PointerEvent): void {
+    const target = event.target as Node;
+    if (isOpen() && !menu.contains(target) && !opener()?.contains(target)) {
+      close(false);
+    }
+  }
+
   function focusItem(index: number): void {
     const count = items.length;
     if (count === 0) return;
@@ -107,6 +119,7 @@ export function createMenu<C extends MenuChoice>({
     });
     menu.replaceChildren(...children);
     menu.hidden = false;
+    document.addEventListener('pointerdown', pressOutside);
     opener()?.setAttribute('aria-expanded', 'true');
     focusItem(focus === 'first' ? 0 : items.length - 1);
   }
@@ -117,6 +130,7 @@ export function createMenu<C extends MenuChoice>({
     const active = document.activeElement;
     if (active instanceof HTMLElement && menu.contains(active)) active.blur();
     menu.hidden = true;
+    document.removeEventListener('pointerdown', pressOutside);
     const from = opener();
     from?.setAttribute('aria-expanded', 'false');
     // The items stay, inert, until the next open replaces them.
@@ -167,12 +181,6 @@ export function createMenu<C extends MenuChoice>({
     if (!menu.contains(document.activeElement)) return;
     const at = items.indexOf(event.target as HTMLElement);
     if (at >= 0 && document.activeElement !== items[at]) focusItem(at);
-  });
-  document.addEventListener('pointerdown', (event) => {
-    const target = event.target as Node;
-    if (isOpen() && !menu.contains(target) && !opener()?.contains(target)) {
-      close(false);
-    }
   });
 
   return {

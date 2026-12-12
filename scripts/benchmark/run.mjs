@@ -1,7 +1,8 @@
 // The full-app benchmark (epic #651): seeds a workspace the size of a big
 // project, opens the desktop app on it and times start, every view, the
 // search palette, typing, scrolling and changes from an agent, one line
-// per budget. The host reads the text of the linked folders meanwhile,
+// per budget, then the app's memory and a leak tour that opens every view
+// over and over. The host reads the text of the linked folders meanwhile,
 // from 10 s after it starts; search inside them is timed once that first
 // read is done. It builds the app with its bundled host first, as the
 // installed app runs it; run it under a display:
@@ -35,6 +36,7 @@ import {
 import { databaseTour } from './database.mjs';
 import { folderSearch, watchFirstRead } from './folder-search.mjs';
 import { inputTour } from './input.mjs';
+import { appMemory, leakTour } from './memory.mjs';
 import {
   BUDGETS,
   compare,
@@ -94,8 +96,9 @@ try {
 
 /**
  * Cold start, the tours while the linked folders are first read, search
- * inside them, the host's memory, the app's in the tray with no window,
- * then a start with the host running.
+ * inside them, the host's memory and the app's, the app's memory in the
+ * tray with no window, then a start with the host running and the leak
+ * tour in that app.
  */
 async function measure(seeded) {
   let window;
@@ -132,6 +135,7 @@ async function measure(seeded) {
       'MB',
     );
   }
+  await appMemory({ app, window, report }, BUDGETS);
   await trayTour({ app, report }, BUDGETS);
   // Quitting stops the host the app started; the next start finds one
   // started outside it, as after a window was closed and opened again.
@@ -146,6 +150,12 @@ async function measure(seeded) {
     BUDGETS.warmStart,
   );
   await checkStartOpened(window, 'start.warm.held');
+  // In this second app, so the tray's line above is not after its rounds.
+  await leakTour(
+    { app, window, report, hostPid: hostInfo(dataDir).pid },
+    seeded,
+    BUDGETS,
+  );
   await quit(app);
   app = undefined;
 }

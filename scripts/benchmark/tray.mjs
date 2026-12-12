@@ -2,6 +2,7 @@
 // processes use once the window has gone to the tray and the ten-minute
 // rule has let it go, and their CPU while idle.
 import { setTimeout as wait } from 'node:timers/promises';
+import { noteProcessMemory, processMemoryKb } from './app.mjs';
 
 /** How long the app settles before its memory is read. */
 const SETTLE_MS = 5000;
@@ -31,24 +32,26 @@ export async function trayTour({ app, report }, budgets) {
     return;
   }
   await wait(SETTLE_MS);
-  const metrics = () =>
-    app.evaluate(({ app: electronApp }) =>
-      electronApp.getAppMetrics().map((metric) => ({
-        kb: metric.memory.workingSetSize,
-        cpu: metric.cpu.percentCPUUsage,
-      })),
-    );
-  const memory = (await metrics()).reduce((sum, each) => sum + each.kb, 0);
+  // This reading also starts the CPU's: it covers the time since the last.
+  const memory = noteProcessMemory(
+    report,
+    await processMemoryKb(app),
+    'tray.memory',
+    ' in the tray',
+  );
   report.amount(
     'tray.memory',
     'app memory in the tray, no window (host not counted)',
-    memory / 1024,
+    memory,
     budgets.trayMemoryMb,
     'MB',
   );
-  // percentCPUUsage covers the time since the last call: read twice.
   await wait(IDLE_MS);
-  const cpu = (await metrics()).reduce((sum, each) => sum + each.cpu, 0);
+  const cpu = await app.evaluate(({ app: electronApp }) =>
+    electronApp
+      .getAppMetrics()
+      .reduce((sum, metric) => sum + metric.cpu.percentCPUUsage, 0),
+  );
   report.amount(
     'tray.cpu',
     'app CPU in the tray while idle',

@@ -95,6 +95,25 @@ describe('createMenuButton', () => {
     expect(chosen).toEqual([]);
   });
 
+  it('listens on the document only while open, so a closed view is let go', () => {
+    const added = vi.spyOn(document, 'addEventListener');
+    const removed = vi.spyOn(document, 'removeEventListener');
+    const other = document.createElement('div');
+    createMenuButton({
+      button: document.createElement('button'),
+      menu: other,
+      choices: () => [{ label: 'Empty page' }],
+      choose: () => {},
+    });
+    expect(added).not.toHaveBeenCalledWith('pointerdown', expect.anything());
+    button.click();
+    const listener = added.mock.calls.find(([type]) => type === 'pointerdown');
+    expect(listener).toBeDefined();
+    outside.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(menu.hidden).toBe(true);
+    expect(removed).toHaveBeenCalledWith('pointerdown', listener?.[1]);
+  });
+
   it('reads the choices again each time it opens', () => {
     const choices = vi.fn(() => [{ label: 'Empty page' }]);
     const other = document.createElement('button');

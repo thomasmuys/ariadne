@@ -7,7 +7,7 @@ import { openPage, REPEATS, SLOW_MS, step, times } from './steps.mjs';
 import { scrollFrames, shown } from './window.mjs';
 
 const TABLE = '#database-table';
-const ROWS = `${TABLE} tbody tr[data-id]`;
+export const ROWS = `${TABLE} tbody tr[data-id]`;
 /** The grid, whose `aria-rowcount` counts its rows and header. */
 const GRID = `${TABLE} [role="grid"]`;
 /** Its number property: row `at` holds `(at × 37) mod 1000`. */
