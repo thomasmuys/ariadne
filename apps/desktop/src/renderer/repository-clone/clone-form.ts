@@ -84,6 +84,8 @@ export function createCloneForm(options: CloneFormOptions): CloneForm {
     const asked = targets.ask();
     if (typeof parsed === 'string') {
       folderText.textContent = 'Type an address to see where it goes.';
+      who.textContent = '';
+      say('');
       change.disabled = true;
       return undefined;
     }
@@ -105,15 +107,22 @@ export function createCloneForm(options: CloneFormOptions): CloneForm {
   }
 
   async function pickParent(): Promise<void> {
-    const [picked] = await api.pickFolders('clone');
-    if (picked === undefined) return;
-    parent = picked;
-    await refreshTarget().catch(options.onError);
-    change.focus();
+    try {
+      const [picked] = await api.pickFolders('clone');
+      if (picked === undefined || !options.isOpen()) return;
+      parent = picked;
+      await refreshTarget();
+      change.focus();
+    } catch (error) {
+      options.onError(error);
+    }
   }
 
   async function submit(): Promise<void> {
-    const parsed = cloneAddress(address.value);
+    // Enter and a click can both arrive while a start is on its way.
+    if (cloneButton.disabled) return;
+    const typed = address.value;
+    const parsed = cloneAddress(typed);
     if (typeof parsed === 'string') {
       showFieldProblem(address, parsed);
       address.focus();
@@ -124,7 +133,7 @@ export function createCloneForm(options: CloneFormOptions): CloneForm {
     try {
       const target = await refreshTarget();
       if (target === undefined || target.taken) change.focus();
-      else await options.start(address.value, target.folder);
+      else await options.start(typed, target.folder);
     } catch (error) {
       if (options.isOpen()) say(errorText(error));
     } finally {
@@ -148,24 +157,35 @@ export function createCloneForm(options: CloneFormOptions): CloneForm {
   });
 
   return {
-    fields: [
-      el(
-        'label',
-        { htmlFor: address.id, className: 'clone-label' },
-        'Repository address',
-      ),
-      address,
-      who,
-      el('span', { className: 'clone-label' }, 'Folder'),
-      el('div', { className: 'clone-folder' }, folderText, change),
-      problem,
-    ],
+    fields: layOut({ address, who, folderText, change, problem }),
     cloneButton,
     address,
     refresh: () => void refreshTarget().catch(options.onError),
     pickParent,
     dispose: () => clearTimeout(typing),
   };
+}
+
+/** The form's fields in order, with their labels. */
+function layOut(parts: {
+  address: HTMLInputElement;
+  who: HTMLElement;
+  folderText: HTMLElement;
+  change: HTMLButtonElement;
+  problem: HTMLElement;
+}): HTMLElement[] {
+  return [
+    el(
+      'label',
+      { htmlFor: parts.address.id, className: 'clone-label' },
+      'Repository address',
+    ),
+    parts.address,
+    parts.who,
+    el('span', { className: 'clone-label' }, 'Folder'),
+    el('div', { className: 'clone-folder' }, parts.folderText, parts.change),
+    parts.problem,
+  ];
 }
 
 /** The folder a path sits in, on either kind of separator. */

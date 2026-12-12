@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import type { Env } from '../ai/sign-in-folder.ts';
 import { gitEnv } from '../git.ts';
-import { killTree } from '../tool-install/install-run.ts';
+import { killTree } from '../process-tree.ts';
 import { lineSplitter } from './progress.ts';
 
 /** How a long Git command ended. */
@@ -54,7 +54,10 @@ export function startGit(
     output = `${output}\n${line}`.slice(-KEPT_OUTPUT_CHARS);
     onLine(line);
   });
-  const take = (chunk: Buffer) => lines.push(chunk.toString('utf8'));
+  // Decoded per stream, so a character split across two chunks stays whole.
+  child.stdout.setEncoding('utf8');
+  child.stderr.setEncoding('utf8');
+  const take = (text: string) => lines.push(text);
   child.stdout.on('data', take);
   child.stderr.on('data', take);
   const ended = new Promise<GitEnded>((resolve) => {

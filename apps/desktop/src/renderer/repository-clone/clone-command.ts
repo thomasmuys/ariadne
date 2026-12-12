@@ -23,6 +23,7 @@ export function addRepositoryCommand(
         (each) => each.id === shell.selectedProject,
       );
       if (project && !isArchived(project))
+        // Ctrl+K gave the keyboard back before running: that is the opener.
         clones.open(project, document.activeElement as HTMLElement | null);
       else openFolders();
     },

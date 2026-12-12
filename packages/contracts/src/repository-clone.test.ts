@@ -44,6 +44,11 @@ describe('cloneAddress', () => {
       '--upload-pack=touch /tmp/x',
       'ftp://example.com/repo.git',
       'https://github.com/acme/game x',
+      '-oProxyCommand=touch@example.com:acme/game',
+      'git@-oProxyCommand=x:acme/game',
+      'git@example.com:-x/game',
+      'ssh://-oProxyCommand=x@example.com/acme/game',
+      'ssh://%2DoProxyCommand=x@example.com/acme/game',
     ])
       expect(cloneAddress(typed)).toBe(CLONE_ADDRESS_HELP);
     expect(cloneAddress('')).toBe('Type the repository’s address.');

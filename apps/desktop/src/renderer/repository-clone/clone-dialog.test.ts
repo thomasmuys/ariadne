@@ -188,4 +188,49 @@ describe('Add repository…', () => {
     expect(t.clones.calls).toEqual([`dismiss:${testClone().id}`]);
     expect(document.activeElement?.textContent).toBe('Clone');
   });
+
+  it('starts one clone when Enter and Clone come together, with the address as typed', async () => {
+    const t = setup();
+    await t.type('acme/game');
+    t.address().dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+    );
+    t.address().value = 'acme/other';
+    t.address().dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+    );
+    await vi.waitFor(() => expect(t.title()).toBe('Cloning game'));
+    expect(t.started).toEqual([
+      { address: 'acme/game', folder: '/home/me/Code/game' },
+    ]);
+  });
+
+  it('clears who and the folder’s problem when the address stops being one', async () => {
+    const t = setup();
+    await t.type('acme/game');
+    t.address().value = 'acme';
+    t.address().dispatchEvent(new Event('input'));
+    await vi.waitFor(() =>
+      expect(document.querySelector('#clone-who')?.textContent).toBe(''),
+    );
+    expect(document.querySelector('#clone-folder')?.textContent).toBe(
+      'Type an address to see where it goes.',
+    );
+  });
+
+  it('only closes a clone that finished without its project: there is nothing to fix', async () => {
+    const t = setup();
+    await t.type('acme/game');
+    t.press('Clone');
+    await vi.waitFor(() => expect(t.title()).toBe('Cloning game'));
+    t.tell({
+      state: 'failed',
+      problem: { kind: 'project', message: 'The project was deleted.' },
+    });
+    const pressable = [...t.box().querySelectorAll('button')].map(
+      (b) => b.textContent,
+    );
+    expect(pressable).toEqual(['Close']);
+    expect(document.activeElement?.textContent).toBe('Close');
+  });
 });

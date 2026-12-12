@@ -1,4 +1,5 @@
 import {
+  MAX_PROJECT_FOLDERS,
   NO_GIT,
   type Identity,
   type Project,
@@ -26,6 +27,7 @@ import {
   it,
   vi,
 } from 'vitest';
+import { RpcError } from '../rpc.ts';
 import { RepositoryCloner } from './cloner.ts';
 
 const PROJECT_ID = '00000000-0000-4000-8000-00000000c101';
@@ -115,7 +117,8 @@ function setup({ linkFails = false } = {}): Setup {
     id: PROJECT_ID,
     identityId: IDENTITY.id,
     archivedAt: null,
-  } as Project;
+    folders: [],
+  } as unknown as Project;
   const state: Setup = {
     cloner: undefined as unknown as RepositoryCloner,
     told: [],
@@ -128,7 +131,7 @@ function setup({ linkFails = false } = {}): Setup {
     projects: {
       get: () => project,
       linkClone: (_id, path, cloned) => {
-        if (linkFails) throw new Error('Project not found');
+        if (linkFails) throw new RpcError('bad_request', 'Project not found');
         state.linked.push({ path, ...cloned });
         return project;
       },
@@ -346,6 +349,64 @@ describe('RepositoryCloner', () => {
     expect((await state.cloner.target(PROJECT_ID, 'game', parent)).folder).toBe(
       join(parent, 'game'),
     );
+  });
+
+  it('refuses a second clone into a folder another clone is filling', async () => {
+    fakeLfs('pull) sleep 30 ;;\nversion|install) exit 0 ;;');
+    const state = setup();
+    const folder = join(state.code, 'art');
+    const [first, second] = await Promise.allSettled([
+      state.cloner.start(PROJECT_ID, 'https://example.test/team/art', folder),
+      state.cloner.start(PROJECT_ID, 'https://example.test/team/art', folder),
+    ]);
+    expect(first.status).toBe('fulfilled');
+    expect(second.status).toBe('rejected');
+    await expect(
+      state.cloner.start(
+        PROJECT_ID,
+        'https://example.test/team/game',
+        join(folder, 'inside'),
+      ),
+    ).rejects.toThrow(/Another clone is going into that folder/);
+    await state.cloner.close();
+    expect(existsSync(folder)).toBe(false);
+  });
+
+  it('cancels every clone and cleans up when the host closes', async () => {
+    fakeLfs('pull) sleep 30 ;;\nversion|install) exit 0 ;;');
+    const state = setup();
+    const folder = join(state.code, 'closing');
+    const started = await state.cloner.start(
+      PROJECT_ID,
+      'https://example.test/team/art',
+      folder,
+    );
+    await vi.waitFor(
+      () =>
+        expect(
+          state.cloner.list().find((c) => c.id === started.id)?.phase,
+        ).toBe('lfs'),
+      { timeout: 10_000 },
+    );
+    await state.cloner.close();
+    expect(existsSync(folder)).toBe(false);
+    expect(state.ended).toBe(1);
+    await expect(
+      state.cloner.start(PROJECT_ID, 'team/game', join(state.code, 'late')),
+    ).rejects.toThrow(/closing/);
+  });
+
+  it('refuses a clone when the project already links as many folders as it can', async () => {
+    const state = setup();
+    Object.assign(state.project, {
+      folders: Array.from({ length: MAX_PROJECT_FOLDERS }, (_, n) => ({
+        path: join(state.code, `linked-${String(n)}`),
+      })),
+    });
+    await expect(
+      state.cloner.start(PROJECT_ID, 'team/game', join(state.code, 'more')),
+    ).rejects.toThrow(/at most/);
+    expect(existsSync(join(state.code, 'more'))).toBe(false);
   });
 
   it('dismisses an ended clone, not one still working', async () => {

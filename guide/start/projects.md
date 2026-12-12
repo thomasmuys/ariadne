@@ -40,6 +40,8 @@ If it fails, nothing is left behind, and Ariadne says why in plain words with th
 - the folder can't be written or the disk is full: **Pick another folder**;
 - no connection, or anything else: **Try again**.
 
+If the project is deleted while its repository clones, the finished folder is kept and Ariadne says where it is, so you can link it to another project.
+
 A clone that failed stays under **Folders** with its fix and **Dismiss** until you deal with it. A repository that uses Git LFS when Git LFS isn't installed is cloned anyway, with a note that its large files are placeholders until you install Git LFS. Ariadne only takes https and SSH addresses, and asks you to leave a password or token out of the address: sign the identity in instead.
 
 ## Choose a project's AI model

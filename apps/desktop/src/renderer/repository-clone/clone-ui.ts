@@ -95,6 +95,9 @@ export function createCloneUi(options: CloneUiOptions): CloneUi {
         project,
         opener,
         retry: retry && { address: retry.url, folder: retry.folder },
+        pickFirst:
+          retry !== undefined &&
+          fixFor(retry.problem?.kind ?? 'failed') === 'pick-folder',
         openIdentities: () => options.openSettings('identities'),
         onError: options.onError,
         onClose: () => (dialog = undefined),

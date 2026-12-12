@@ -3,18 +3,19 @@ import {
   CLONES_PARENT,
   isArchived,
   MAX_LISTED_CLONES,
+  MAX_PROJECT_FOLDERS,
   type CloneAddress,
   type CloneTarget,
   type RepositoryClone,
 } from '@ariadne/contracts';
 import { randomUUID } from 'node:crypto';
-import { readdir, rm } from 'node:fs/promises';
+import { mkdir, readdir, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import type { Env } from '../ai/sign-in-folder.ts';
 import { findProgram, runProgram } from '../git.ts';
 import type { IdentityStore } from '../identities/store.ts';
-import { normalizeFolder, type ProjectStore } from '../projects.ts';
+import { isInside, normalizeFolder, type ProjectStore } from '../projects.ts';
 import { RpcError } from '../rpc.ts';
 import { startGit, type GitProcess } from './git-process.ts';
 import { cloneProblem, type CloneProblem } from './problems.ts';
@@ -41,11 +42,14 @@ export interface CloneDeps {
 /** What a folder holds before a clone goes in it. */
 type FolderBefore = 'missing' | 'empty' | 'taken';
 
+/** How a clone holds its folder: one it made, or an empty one that was there. */
+type Claim = 'made' | 'empty';
+
 /** A clone working now: what stops it, and what it found before. */
 interface Working {
   process: GitProcess | undefined;
   cancelled: boolean;
-  before: FolderBefore;
+  claim: Claim;
   done: Promise<void>;
 }
 
@@ -71,6 +75,8 @@ export class RepositoryCloner {
   /** Newest first. */
   #clones: RepositoryClone[] = [];
   readonly #working = new Map<string, Working>();
+  /** Folders a clone is going into, held from the first line of `start`. */
+  readonly #reserved = new Set<string>();
   #lastTold = 0;
   #toldLater: NodeJS.Timeout | undefined;
   #closed = false;
@@ -91,6 +97,8 @@ export class RepositoryCloner {
   ): Promise<CloneTarget> {
     const project = this.#deps.projects.get(projectId);
     const identity = this.#deps.identities.resolve(project.identityId);
+    if (basename(name) !== name || /^\.*$/.test(name))
+      throw new RpcError('bad_request', 'That is not a folder name');
     const base =
       parent === undefined ? this.#codeFolder() : normalizeFolder(parent);
     let folder = join(base, name);
@@ -123,17 +131,32 @@ export class RepositoryCloner {
     const parsed = cloneAddress(address);
     if (typeof parsed === 'string') throw new RpcError('bad_request', parsed);
     const folder = normalizeFolder(folderAsked);
-    if (this.#clones.some((c) => c.state === 'cloning' && c.folder === folder))
+    if (
+      project.folders.length >= MAX_PROJECT_FOLDERS &&
+      !project.folders.some((linked) => linked.path === folder)
+    )
+      throw new RpcError(
+        'bad_request',
+        `A project can link at most ${MAX_PROJECT_FOLDERS} folders: unlink one first`,
+      );
+    // Held before any await, so two starts can't share a folder.
+    if (
+      [...this.#reserved].some(
+        (held) => isInside(folder, held) || isInside(held, folder),
+      )
+    )
       throw new RpcError(
         'bad_request',
         'Another clone is going into that folder already',
       );
-    const before = await folderBefore(folder);
-    if (before === 'taken')
-      throw new RpcError(
-        'bad_request',
-        `${folder} already holds files: pick another folder`,
-      );
+    this.#reserved.add(folder);
+    let claim: Claim;
+    try {
+      claim = await claimFolder(folder);
+    } catch (error) {
+      this.#reserved.delete(folder);
+      throw error;
+    }
     const identity = this.#deps.identities.resolve(project.identityId);
     const clone: RepositoryClone = {
       id: randomUUID(),
@@ -158,7 +181,7 @@ export class RepositoryCloner {
     const working: Working = {
       process: undefined,
       cancelled: false,
-      before,
+      claim,
       done: Promise.resolve(),
     };
     this.#working.set(clone.id, working);
@@ -236,10 +259,11 @@ export class RepositoryCloner {
             ? error.problem
             : { kind: 'failed', message: `The clone failed: ${String(error)}` };
       if (clone.problem?.kind !== 'project')
-        await cleanUp(clone.folder, working.before);
+        await cleanUp(clone.folder, working.claim);
     } finally {
       clone.endedAt = new Date().toISOString();
       this.#working.delete(clone.id);
+      this.#reserved.delete(clone.folder);
       this.#tell(true);
     }
   }
@@ -308,10 +332,15 @@ export class RepositoryCloner {
         url: clone.url,
         defaultBranch: clone.defaultBranch,
       });
-    } catch {
+    } catch (error) {
+      // The clone is whole: keep it, and say where it is.
+      const why =
+        error instanceof RpcError && error.message === 'Project not found'
+          ? 'The project was deleted while the repository was cloning.'
+          : `It couldn’t be linked to the project (${error instanceof Error ? error.message : String(error)}).`;
       throw new CloneFailure({
         kind: 'project',
-        message: `The project was deleted while the repository was cloning. It is in ${clone.folder}: link it to another project from Settings › Projects.`,
+        message: `${why} The repository is in ${clone.folder}: link it from Settings › Projects.`,
       });
     }
   }
@@ -409,12 +438,32 @@ async function folderBefore(folder: string): Promise<FolderBefore> {
   }
 }
 
+/**
+ * Takes `folder` for a clone: makes it (its parents too), or takes it when
+ * it is there and empty. Making it without `recursive` proves it is the
+ * clone's own: a folder someone else made meanwhile answers `EEXIST`.
+ */
+async function claimFolder(folder: string): Promise<Claim> {
+  await mkdir(dirname(folder), { recursive: true });
+  try {
+    await mkdir(folder);
+    return 'made';
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+  }
+  if ((await folderBefore(folder)) === 'empty') return 'empty';
+  throw new RpcError(
+    'bad_request',
+    `${folder} already holds files: pick another folder`,
+  );
+}
+
 /** Takes away what a clone wrote: the folder it made, or what it put in an empty one. */
-async function cleanUp(folder: string, before: FolderBefore): Promise<void> {
+async function cleanUp(folder: string, claim: Claim): Promise<void> {
   const remove = (path: string) =>
     rm(path, { recursive: true, force: true, maxRetries: 5 });
   try {
-    if (before === 'missing') await remove(folder);
+    if (claim === 'made') await remove(folder);
     else
       for (const entry of await readdir(folder))
         await remove(join(folder, entry));

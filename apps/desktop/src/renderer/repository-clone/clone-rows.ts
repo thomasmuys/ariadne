@@ -3,6 +3,9 @@ import { button, el, keepingFocus } from '../dom.ts';
 import { fixFor, fixLabel, phaseText, statusText } from './clone-text.ts';
 import type { CloneUi } from './clone-ui.ts';
 
+/** **Add repository…** in the Folders group: the keyboard goes back there. */
+const ADD_ID = 'project-settings-add-repository';
+
 /** The clones Settings › Projects lists: those working or failed. */
 const listedClones = (
   clones: readonly RepositoryClone[],
@@ -13,6 +16,37 @@ const listedClones = (
       clone.projectId === projectId &&
       (clone.state === 'cloning' || clone.state === 'failed'),
   );
+
+/** A quiet button at the end of a clone's row, found again by its `key`. */
+function rowAction(
+  row: HTMLElement,
+  said: { label: string; name: string; key: string },
+  run: () => void,
+): HTMLButtonElement {
+  const press = button(said.label, run);
+  press.className = 'quiet small';
+  press.setAttribute('aria-label', said.name);
+  press.dataset['focusKey'] = said.key;
+  row.append(press);
+  return press;
+}
+
+/** Marks `press` busy while `work` runs; it can be pressed again if it fails. */
+function busyWhile(
+  press: HTMLButtonElement,
+  busy: string,
+  work: Promise<unknown>,
+  onError: (error: unknown) => void,
+): void {
+  const idle = press.textContent;
+  press.disabled = true;
+  press.textContent = busy;
+  work.catch((error: unknown) => {
+    press.disabled = false;
+    press.textContent = idle;
+    onError(error);
+  });
+}
 
 /**
  * The project's clones in its Folders group (#1199): one row each while it
@@ -82,14 +116,7 @@ export function createCloneRows({
       name: string,
       key: string,
       run: () => void,
-    ) => {
-      const press = button(label, run);
-      press.className = 'quiet small';
-      press.setAttribute('aria-label', name);
-      press.dataset['focusKey'] = `${key}:${clone.id}`;
-      row.append(press);
-      return press;
-    };
+    ) => rowAction(row, { label, name, key: `${key}:${clone.id}` }, run);
     if (clone.state === 'cloning') {
       const bar = el('progress', { max: 100 });
       bar.setAttribute('aria-label', `Cloning ${clone.name}`);
@@ -99,9 +126,12 @@ export function createCloneRows({
         `Cancel the clone of ${clone.name}`,
         'cancel',
         () => {
-          cancel.disabled = true;
-          cancel.textContent = 'Cancelling…';
-          clones.follower.cancel(clone.id).catch(onError);
+          busyWhile(
+            cancel,
+            'Cancelling…',
+            clones.follower.cancel(clone.id),
+            onError,
+          );
         },
       );
       const update = (now: RepositoryClone) => {
@@ -121,7 +151,8 @@ export function createCloneRows({
         `${fixLabel(fix, clone)}: ${clone.name}`,
         'fix',
         () => {
-          if (project) clones.fix(project, clone, list);
+          if (project)
+            clones.fix(project, clone, document.getElementById(ADD_ID));
         },
       );
     action(

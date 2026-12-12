@@ -58,12 +58,19 @@ export function cloneAddress(typed: string): CloneAddress | string {
       short[2],
     ]);
   const scp = SCP_LIKE.exec(text);
-  if (scp?.[2] !== undefined && scp[3] !== undefined)
-    return named(text, scp[2], scp[3].split('/'));
+  if (scp?.[1] !== undefined && scp[2] !== undefined && scp[3] !== undefined)
+    return [scp[1], scp[2], scp[3]].some(startsAsOption)
+      ? CLONE_ADDRESS_HELP
+      : named(text, scp[2], scp[3].split('/'));
   return fromUrl(text);
 }
 
 /** An address written as a URL: https, http or ssh. */
+/** A user, server or path SSH could read as one of its options. */
+function startsAsOption(part: string): boolean {
+  return part.startsWith('-');
+}
+
 function fromUrl(text: string): CloneAddress | string {
   let url: URL;
   try {
@@ -71,7 +78,12 @@ function fromUrl(text: string): CloneAddress | string {
   } catch {
     return CLONE_ADDRESS_HELP;
   }
-  if (!['https:', 'http:', 'ssh:'].includes(url.protocol) || url.host === '')
+  if (
+    !['https:', 'http:', 'ssh:'].includes(url.protocol) ||
+    url.host === '' ||
+    startsAsOption(decodeName(url.username)) ||
+    startsAsOption(url.hostname)
+  )
     return CLONE_ADDRESS_HELP;
   if (url.password !== '' || (url.protocol !== 'ssh:' && url.username !== ''))
     return 'Leave the password or token out of the address: Ariadne clones as the project’s identity, so sign in there instead.';

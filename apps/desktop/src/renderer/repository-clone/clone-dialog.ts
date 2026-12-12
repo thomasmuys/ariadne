@@ -21,6 +21,8 @@ export interface CloneDialogOptions {
   opener: HTMLElement | null;
   /** What to start with: an address and folder from a clone that failed. */
   retry?: { address: string; folder: string } | undefined;
+  /** Opens the folder picker at once: the fix for a folder that failed. */
+  pickFirst?: boolean | undefined;
   /** **Sign in as …**: Settings › Identities. */
   openIdentities(): void;
   onError(error: unknown): void;
@@ -159,6 +161,17 @@ export function openCloneDialog(options: CloneDialogOptions): {
     options.onClose?.();
   }
 
+  closesOnEscapeOrOutside(backdrop, close);
+  document.body.append(backdrop);
+  backdrop.hidden = false;
+  setOthersInert(backdrop, true);
+  showForm();
+  if (options.pickFirst === true) void form.pickParent();
+  return { close, following: () => following };
+}
+
+/** Escape, or a click outside the dialog, closes it. */
+function closesOnEscapeOrOutside(backdrop: HTMLElement, close: () => void) {
   backdrop.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
     event.preventDefault();
@@ -168,12 +181,6 @@ export function openCloneDialog(options: CloneDialogOptions): {
   backdrop.addEventListener('click', (event) => {
     if (event.target === backdrop) close();
   });
-
-  document.body.append(backdrop);
-  backdrop.hidden = false;
-  setOthersInert(backdrop, true);
-  showForm();
-  return { close, following: () => following };
 }
 
 /**
@@ -275,15 +282,18 @@ function failedStep(
     textContent: statusText(clone),
   });
   said.setAttribute('role', 'alert');
-  const again = button(
-    fixLabel(fixFor(clone.problem?.kind ?? 'failed'), clone),
-    fix,
-    { className: 'primary' },
-  );
+  const kind = fixFor(clone.problem?.kind ?? 'failed');
+  const closeButton = button('Close', close);
+  if (kind === 'none') closeButton.className = 'primary';
+  // A clone that ended without a project to link to has no fix here.
+  const again =
+    kind === 'none'
+      ? undefined
+      : button(fixLabel(kind, clone), fix, { className: 'primary' });
   return {
     title: `Couldn’t clone ${clone.name}`,
     body: [said],
-    actions: [button('Close', close), again],
-    focus: again,
+    actions: again ? [closeButton, again] : [closeButton],
+    focus: again ?? closeButton,
   };
 }

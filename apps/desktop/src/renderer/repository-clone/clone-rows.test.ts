@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Project } from '@ariadne/contracts';
 import { createCloneRows } from './clone-rows.ts';
 import { fakeClones } from './fake-clones.ts';
@@ -65,8 +65,35 @@ describe('clone rows in Settings › Projects', () => {
     expect(t.list.querySelectorAll('li')).toHaveLength(1);
     expect(t.list.textContent).toContain('Work can’t get game.');
     expect(t.buttons()).toEqual(['Sign in as Work', 'Dismiss']);
+    const add = document.createElement('button');
+    add.id = 'project-settings-add-repository';
+    document.body.append(add);
+    let opener: HTMLElement | null = null;
+    t.clones.fix = (_project, clone, given) => {
+      t.clones.calls.push(`fix:${clone.id}`);
+      opener = given;
+    };
     t.list.querySelector<HTMLButtonElement>('button')!.click();
     expect(t.clones.calls).toEqual([`fix:${testClone().id}`]);
+    expect(opener).toBe(add);
+  });
+
+  it('lets Cancel be pressed again when stopping the clone failed', async () => {
+    const errors: unknown[] = [];
+    const clones = fakeClones();
+    clones.follower.cancel = () => Promise.reject(new Error('Host gone'));
+    const list = createCloneRows({
+      clones,
+      onError: (error) => errors.push(error),
+      focusAfter: () => {},
+    }).element(PROJECT);
+    document.body.append(list);
+    clones.tell([testClone()]);
+    const cancel = list.querySelector('button')!;
+    cancel.click();
+    await vi.waitFor(() => expect(errors).toHaveLength(1));
+    expect(cancel.disabled).toBe(false);
+    expect(cancel.textContent).toBe('Cancel');
   });
 
   it('moves the keyboard to Add repository… when its row goes', () => {
