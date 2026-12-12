@@ -43,23 +43,15 @@ const siteOf = (url: string): string => {
 };
 
 /**
- * Unsubscribe, as the reader's button, its key (Ctrl+U) and the palette
- * do it: by the one-click request or the mail the list's header names,
- * which the host sends at once, or, when the list only takes its web page,
- * by opening that page in Ariadne's browser once the user presses Open
- * site. A key or command asks first in the bar, with the keyboard on its
- * button. Once done, the bar offers to archive the sender's conversations
- * in the inbox, with Undo. Resolves true once unsubscribed; a second
- * press while one runs does nothing.
+ * Archive them: archives a sender's conversations, taking them out of the
+ * list at once, and offers Undo, which puts them all back.
  */
-export function createUnsubscribe(
+function senderArchive(
   options: UnsubscribeActsOptions,
-): MessageActsOptions['unsubscribe'] {
+): (ids: readonly number[], name: string) => Promise<void> {
   const { api, state } = options;
   const bar = () => options.layout().undo;
-  // A call, not the field: the view can hide during any await.
   const shows = () => state.visible;
-  const running = new Set<number>();
 
   /** Puts archived conversations back, newest first as they were. */
   async function putBack(ids: readonly number[], name: string): Promise<void> {
@@ -112,6 +104,29 @@ export function createUnsubscribe(
       moved.length > 0 ? () => void putBack(moved, name) : undefined,
     );
   }
+
+  return archive;
+}
+
+/**
+ * Unsubscribe, as the reader's button, its key (Ctrl+U) and the palette
+ * do it: by the one-click request or the mail the list's header names,
+ * which the host sends at once, or, when the list only takes its web page,
+ * by opening that page in Ariadne's browser once the user presses Open
+ * site. A key or command asks first in the bar, with the keyboard on its
+ * button. Once done, the bar offers to archive the sender's conversations
+ * in the inbox, with Undo. Resolves true once unsubscribed; a second
+ * press while one runs does nothing.
+ */
+export function createUnsubscribe(
+  options: UnsubscribeActsOptions,
+): MessageActsOptions['unsubscribe'] {
+  const { api, state } = options;
+  const bar = () => options.layout().undo;
+  // A call, not the field: the view can hide during any await.
+  const shows = () => state.visible;
+  const running = new Set<number>();
+  const archive = senderArchive(options);
 
   /** Says it is done, with an offer to archive what the sender left in the inbox. */
   async function offerArchive(from: MailAddress, via: string): Promise<void> {
