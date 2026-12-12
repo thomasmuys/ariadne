@@ -3,14 +3,17 @@ import {
   PROPERTY_TYPE_NAMES,
   PROPERTY_TYPES,
   PropertyName,
+  type Property,
   type PropertyOptions,
   type PropertyType,
   type RelationInput,
+  type RollupInput,
 } from '@ariadne/contracts';
 import { button, el } from '../dom.ts';
 import { errorText } from '../error-text.ts';
 import { createPicker } from '../picker/picker.ts';
 import { relationTargets } from './link-names.ts';
+import { createRollupFields, type RollupFields } from './rollup-fields.ts';
 
 /*
  * The form behind Add a property (#933): a name and a type. It opens in a
@@ -20,16 +23,28 @@ import { relationTargets } from './link-names.ts';
 /** A number's format as Add a property picks it. */
 export type NumberOptions = Pick<PropertyOptions, 'numberFormat' | 'currency'>;
 
+/** What a relation links to, or what a rollup reads and does. */
+interface Linked {
+  relation?: RelationInput;
+  rollup?: RollupInput;
+}
+
 export interface AddPropertyOptions {
   /** Adds the property; rejects with words to show when it can't. */
   add(
     name: string,
     type: PropertyType,
     options: NumberOptions,
-    relation?: RelationInput,
+    linked: Linked,
   ): Promise<void>;
   /** The database the property goes on, which a relation may link to. */
   databaseId?: string | undefined;
+  /** The database's properties, whose relations a rollup reads (#1140). */
+  own?: () => readonly Property[];
+  /** The properties of a database a relation links. */
+  related?: (databaseId: string) => Promise<Property[]>;
+  /** Says what went wrong reading a related database. */
+  showError?: (error: unknown) => void;
 }
 
 /** The formats a number can take, by picker value. */
@@ -70,6 +85,8 @@ export function formatOf(options: NumberOptions): string {
 export interface AddPropertyForm {
   readonly element: HTMLElement;
   focus(): void;
+  /** The form closed: answers still on their way are dropped. */
+  close(): void;
 }
 
 /** The name as typed, or why it can't be one. */
@@ -118,6 +135,9 @@ function relationFields(databaseId: string | undefined) {
 export function createAddPropertyForm({
   add,
   databaseId,
+  own = () => [],
+  related = () => Promise.resolve([]),
+  showError = () => undefined,
 }: AddPropertyOptions): AddPropertyForm {
   const name = el('input', {
     className: 'field small',
@@ -144,9 +164,18 @@ export function createAddPropertyForm({
   format.hidden = true;
   const relation = relationFields(databaseId);
   relation.box.hidden = true;
+  const rollupBox = el('div', { className: 'add-property-rollup' });
+  rollupBox.hidden = true;
+  let rollup: RollupFields | undefined;
   type.addEventListener('change', () => {
     format.hidden = type.value !== 'number';
     relation.box.hidden = type.value !== 'relation';
+    rollupBox.hidden = type.value !== 'rollup';
+    // Made when first picked, from the relations the database has then.
+    if (type.value === 'rollup' && !rollup) {
+      rollup = createRollupFields({ own: own(), related, showError });
+      rollupBox.append(rollup.element);
+    }
   });
   const problem = el('p', { className: 'property-problem' });
   problem.setAttribute('role', 'alert');
@@ -166,11 +195,15 @@ export function createAddPropertyForm({
     submit.setAttribute('aria-disabled', 'true');
     try {
       const kind = type.value as PropertyType;
+      const set = kind === 'rollup' ? rollup?.input() : undefined;
       await add(
         name.value.replace(/\s+/g, ' ').trim(),
         kind,
         kind === 'number' ? (NUMBER_FORMATS[format.value]?.options ?? {}) : {},
-        kind === 'relation' ? relation.input() : undefined,
+        {
+          ...(kind === 'relation' ? { relation: relation.input() } : {}),
+          ...(set ? { rollup: set } : {}),
+        },
       );
     } catch (error) {
       problem.textContent = errorText(error);
@@ -198,9 +231,14 @@ export function createAddPropertyForm({
     el('div', { className: 'add-property-fields' }, name, type, submit),
     format,
     relation.box,
+    rollupBox,
     problem,
   );
   element.setAttribute('role', 'dialog');
   element.setAttribute('aria-label', 'Add a property');
-  return { element, focus: () => name.focus() };
+  return {
+    element,
+    focus: () => name.focus(),
+    close: () => rollup?.close(),
+  };
 }

@@ -13,6 +13,7 @@ import {
   type PropertyValue,
   type RowAuthor,
 } from '@ariadne/contracts';
+import { asRead } from '@ariadne/database';
 import { shortDay } from '../date-picker/short-day.ts';
 import { el } from '../dom.ts';
 import { icon } from '../icons.ts';
@@ -166,6 +167,10 @@ export function cellOf(
   property: Property,
   value: PropertyValue | undefined,
 ): Cell {
+  // A rollup shows as what it comes to: a sum of prices in euros (#1140).
+  if (property.type === 'rollup') {
+    return cellOf({ ...property, ...asRead(property) }, value);
+  }
   if (property.type === 'checkbox') {
     const ticked = value === true;
     return {

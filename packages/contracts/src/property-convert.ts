@@ -60,9 +60,10 @@ export const canRetypeFrom = (type: PropertyType): boolean =>
 /**
  * Whether a property can become `type`. A relation and a person hold ids
  * that no other value turns into, and a relation needs to know what it
- * links to: add one instead (#1139).
+ * links to, a rollup what it reads: add one instead (#1139, #1140).
  */
-export const canRetypeTo = (type: PropertyType): boolean => !isLinkType(type);
+export const canRetypeTo = (type: PropertyType): boolean =>
+  !isLinkType(type) && type !== 'rollup';
 
 const fold = (name: string) => name.toLocaleLowerCase();
 

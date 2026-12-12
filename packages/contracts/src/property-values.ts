@@ -334,6 +334,19 @@ export function propertyValueText(
   value: PropertyValue | undefined,
   words: LinkWords = {},
 ): string {
+  if (property.type === 'rollup') {
+    // As what it comes to (#1140): a sum of prices reads in euros.
+    const { type = 'text', ...format } = property.options.rollup?.result ?? {};
+    return storedText({ type, options: format }, value, words);
+  }
+  return storedText(property, value, words);
+}
+
+function storedText(
+  property: Pick<Property, 'type' | 'options'>,
+  value: PropertyValue | undefined,
+  words: LinkWords,
+): string {
   if (isEmptyValue(value) || value === undefined) return '';
   if (property.type === 'person' && Array.isArray(value)) {
     return value.map((ref) => personName(ref, words.identities)).join(', ');

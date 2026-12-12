@@ -34,6 +34,8 @@ const KINDS: Record<PropertyType, ValueKind> = {
   multiSelect: 'choices',
   relation: 'links',
   person: 'links',
+  // Read as what it comes to (`asRead`); words until that is known.
+  rollup: 'text',
   checkbox: 'checkbox',
   date: 'date',
   createdTime: 'date',

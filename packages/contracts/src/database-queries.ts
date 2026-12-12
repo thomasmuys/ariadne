@@ -44,6 +44,14 @@ export const DatabaseRowMethods = {
     result: DatabaseTable,
   },
   /**
+   * A database's properties alone, in order: what setting up a rollup
+   * over a relation to it reads (#1140).
+   */
+  'databases.properties': {
+    params: z.object({ id: PageId }),
+    result: z.array(Property),
+  },
+  /**
    * The rows among `ids` that are live rows of the database now, in its
    * order: what a view reads again when `databases.changed` names rows. A
    * row left out was trashed or moved out of it.

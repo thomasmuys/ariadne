@@ -606,4 +606,61 @@ describe('relations and people (#1139)', () => {
   it('lists people a person property can name', async () => {
     expect((await call('list_people', {})).text).toBe('- You: me');
   });
+
+  it('adds a rollup over a relation, reads it and changes it', async () => {
+    await shape();
+    const menus = pages.create(null, 'Menus').id;
+    pages.setDatabase(menus, true);
+    await call('add_property', {
+      database_id: menus,
+      name: 'Dishes',
+      type: 'relation',
+      links_to: recipes,
+    });
+    await call('add_rows', {
+      database_id: recipes,
+      rows: [
+        { title: 'Soup', properties: { Minutes: 20, Vegan: true } },
+        { title: 'Pie', properties: { Minutes: 45 } },
+      ],
+    });
+    await call('add_rows', {
+      database_id: menus,
+      rows: [{ title: 'Sunday', properties: { Dishes: ['Soup', 'Pie'] } }],
+    });
+    const added = await call('add_property', {
+      database_id: menus,
+      name: 'Time',
+      type: 'rollup',
+      rollup_relation: 'Dishes',
+      rollup_property: 'Minutes',
+      rollup_function: 'sum',
+    });
+    expect(added.isError).toBe(false);
+    expect((await call('get_database', { id: menus })).text).toContain(
+      '- Time (Rollup; rolls up: Sum of Minutes through Dishes) id: ',
+    );
+    expect((await call('query_database', { id: menus })).text).toContain(
+      'Time: 65',
+    );
+    const changed = await call('change_property', {
+      database_id: menus,
+      property: 'Time',
+      rollup_property: 'Vegan',
+      rollup_function: 'percent_checked',
+    });
+    expect(changed.text).toContain('Percent checked of Vegan through Dishes');
+    expect((await call('query_database', { id: menus })).text).toContain(
+      'Time: 50%',
+    );
+    const refused = await call('add_property', {
+      database_id: menus,
+      name: 'Bad',
+      type: 'rollup',
+      rollup_relation: 'Dishes',
+      rollup_property: 'Stage',
+      rollup_function: 'sum',
+    });
+    expect(refused.text).toContain("Sum can't sum up Stage");
+  });
 });

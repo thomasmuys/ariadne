@@ -32,6 +32,7 @@ export const RENDERER_METHODS = [
   'pages.setDatabase',
   'databases.row',
   'databases.table',
+  'databases.properties',
   'databases.rows',
   'databases.covers',
   'databases.people',

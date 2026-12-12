@@ -3,6 +3,8 @@ import {
   type Property,
   type PropertySnapshot,
   type PropertyType,
+  rollupSetUp,
+  type RollupInput,
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import type { ShowNotice } from '../notice.ts';
@@ -27,6 +29,8 @@ export interface PropertyActions {
   rename(property: Property, name: string): Promise<void>;
   retype(property: Property, type: PropertyType): Promise<void>;
   setFormat(property: Property, options: NumberOptions): Promise<void>;
+  /** Sets what a rollup reads and does, with Undo to what it was. */
+  setRollup(property: Property, input: RollupInput): Promise<void>;
   duplicate(property: Property): void;
   remove(property: Property): void;
 }
@@ -96,6 +100,26 @@ export function createPropertyActions({
       await api.call('databases.changeProperty', {
         propertyId: property.id,
         options,
+      });
+    },
+    async setRollup(property, input) {
+      await api.call('databases.changeProperty', {
+        propertyId: property.id,
+        rollup: input,
+      });
+      const was = property.options.rollup;
+      if (!was) return;
+      const back = rollupSetUp(was);
+      notify(`${property.name} rolls up something else now.`, {
+        label: 'Undo',
+        name: `Undo changing what ${property.name} rolls up`,
+        run: () =>
+          void api
+            .call('databases.changeProperty', {
+              propertyId: property.id,
+              rollup: back,
+            })
+            .catch(showError),
       });
     },
     duplicate(property) {

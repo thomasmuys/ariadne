@@ -54,7 +54,10 @@ export function markRole(
 ): void {
   if (isSetByAriadne(property.type)) {
     value.setAttribute('aria-disabled', 'true');
-    value.title = 'Set by Ariadne';
+    value.title =
+      property.type === 'rollup'
+        ? 'Rolled up from the related rows'
+        : 'Set by Ariadne';
   } else if (property.type === 'checkbox') {
     value.setAttribute('role', 'checkbox');
     value.setAttribute('aria-checked', String(ticked));
