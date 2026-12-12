@@ -2,10 +2,12 @@ import { PageId, pagePlace } from '@ariadne/contracts';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { failure, text } from './mcp-answer.ts';
-import { placeOf, type PageActions } from './mcp-page-create.ts';
+import type { ToolResult } from './mcp-answer.ts';
+import { placeOf } from './mcp-page-place.ts';
 import { ProjectRef } from './mcp-projects.ts';
 import { AGENT_ORIGIN } from './origins.ts';
 import type { PageStore } from './pages.ts';
+import type { Project } from '@ariadne/contracts';
 
 const MoveInput = {
   id: PageId,
@@ -43,9 +45,17 @@ function siblingPlace(
   return pagePlace(others, sibling);
 }
 
+interface MoveActions {
+  pages: PageStore;
+  refuseUserOnly: (id: string) => void;
+  scope: (ref: string | undefined) => Project | undefined;
+  projectById: (id: string) => Project | undefined;
+  guard: <A>(run: (args: A) => ToolResult) => (args: A) => ToolResult;
+}
+
 export function registerMovePage(
   server: McpServer,
-  { pages, refuseUserOnly, scope, projectById, guard }: PageActions,
+  { pages, refuseUserOnly, scope, projectById, guard }: MoveActions,
 ) {
   server.registerTool(
     'move_page',

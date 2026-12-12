@@ -19,6 +19,7 @@ import type { DailyNotes } from './daily.ts';
 import type { Databases } from './databases/databases.ts';
 import { createRow, rowContent } from './databases/mcp.ts';
 import { failure, text, type ToolResult } from './mcp-answer.ts';
+import { placeOf } from './mcp-page-place.ts';
 import { registerMovePage } from './mcp-page-move.ts';
 import { ProjectRef, projectName } from './mcp-projects.ts';
 import { AGENT_ORIGIN, type ActorOrigin } from './origins.ts';
@@ -86,31 +87,6 @@ function findPage(
   return {
     error: `${titled.length} pages are called “${wanted}”. Give the id of the one you mean:\n${lines.join('\n')}${more}`,
   };
-}
-
-/**
- * Where a page is, as the store has it now, for answers that confirm a
- * change: the model reads this rather than assume its request was followed.
- */
-export function placeOf(
-  pages: PageStore,
-  id: string,
-  project: (id: string) => Project | undefined,
-): string {
-  const all = pages.list();
-  const page = all.find((p) => p.id === id);
-  if (!page) return 'nowhere: it is gone';
-  if (page.parentId !== null) {
-    const parent = all.find((p) => p.id === page.parentId);
-    const title = parent?.title || 'Untitled';
-    return pages.databases.is(page.parentId)
-      ? `as a row of the database “${title}” (id: ${page.parentId})`
-      : `inside “${title}” (id: ${page.parentId})`;
-  }
-  const home = page.projectId === null ? undefined : project(page.projectId);
-  return home
-    ? `at the top level of ${projectName(home)}`
-    : 'at the top level of the workspace';
 }
 
 interface CreateArgs {

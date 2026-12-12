@@ -1,7 +1,8 @@
 import { PageId, TRASH_DAYS } from '@ariadne/contracts';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { placeOf, type PageActions } from './mcp-page-create.ts';
+import { type PageActions } from './mcp-page-create.ts';
+import { placeOf } from './mcp-page-place.ts';
 import { AGENT_ORIGIN } from './origins.ts';
 import { text } from './mcp-answer.ts';
 import { ProjectRef, projectName } from './mcp-projects.ts';
