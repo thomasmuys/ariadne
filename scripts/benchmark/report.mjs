@@ -21,6 +21,7 @@ export const BUDGETS = {
   hostMemoryMb: 1536,
   // Linux counts the libraries Electron shares with other processes; the
   // plan's 300 MB for app and host together is for a small workspace.
+  //
   // Read after the leak tour, once main has given back its free JavaScript
   // heap (#1113): about 390 MB on a 4-core Linux container (main 200, GPU
   // 123, utilities 76), the same as without the tour.

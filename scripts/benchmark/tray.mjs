@@ -1,7 +1,6 @@
 // Ariadne in the notification area with no window (#1041): what its own
 // processes use once the window has gone to the tray and the ten-minute
-// rule has let it go, and their CPU while idle. The benchmark runs it after
-// the leak tour, so it reads the tray after heavy use.
+// rule has let it go, and their CPU while idle.
 import { setTimeout as wait } from 'node:timers/promises';
 import { noteProcessMemory, processMemoryKb } from './app.mjs';
 
@@ -9,38 +8,51 @@ import { noteProcessMemory, processMemoryKb } from './app.mjs';
 const SETTLE_MS = 5000;
 /**
  * Longest wait for main to give its free JavaScript heap back. V8 does it
- * once main has been idle a while (its memory reducer): 10 to 30 s after
- * the window goes on a 4-core Linux container (#1113).
+ * once main has been idle a while (its memory reducer): 15 to 35 s after
+ * the window is destroyed on a 4-core Linux container (#1113).
  */
 const HEAP_BACK_MS = 60_000;
 /** How often main's heap is looked at meanwhile. */
 const HEAP_POLL_MS = 2000;
+/**
+ * Room the heap keeps beyond its objects once given back: V8's young
+ * generation alone holds a few MB, so a heap that is already small passes
+ * at once instead of waiting the whole `HEAP_BACK_MS`.
+ */
+const HEAP_SLACK_RATIO = 1.25;
+const HEAP_SLACK_BYTES = 4 * 1024 ** 2;
 /** How long its CPU is averaged over. */
 const IDLE_MS = 10_000;
 
 /**
- * Waits until main's JavaScript heap holds little more than its objects, or
- * `HEAP_BACK_MS` passes, and resolves to the milliseconds waited. Right
- * after a long session main still holds the heap the window's traffic grew
- * (about 100 MB more than its objects), which V8 gives back on its own once
- * main is idle: read before that, the tray looked as if main had leaked.
+ * Waits until main's JavaScript heap holds little more than its objects, on
+ * two looks in a row, or `HEAP_BACK_MS` passes. Right after a long session
+ * main still holds the heap the window's traffic grew (about 100 MB more
+ * than its objects), which V8 gives back on its own once main is idle: read
+ * before that, the tray looked as if main had leaked. Two looks, because
+ * objects not yet collected count as used and can pass one look early.
+ * Whatever goes wrong here reads the tray too high, never too low.
  */
-async function heapGivenBack(app) {
+async function waitForHeapGivenBack(app) {
   const startedAt = Date.now();
+  let passed = 0;
   while (Date.now() - startedAt < HEAP_BACK_MS) {
     const { heapTotal, heapUsed } = await app.evaluate(() =>
       process.memoryUsage(),
     );
-    if (heapTotal <= heapUsed * 1.25 + 4 * 1024 ** 2) break;
+    const small = heapTotal <= heapUsed * HEAP_SLACK_RATIO + HEAP_SLACK_BYTES;
+    passed = small ? passed + 1 : 0;
+    if (passed === 2)
+      return { waited: Date.now() - startedAt, givenBack: true };
     await wait(HEAP_POLL_MS);
   }
-  return Date.now() - startedAt;
+  return { waited: Date.now() - startedAt, givenBack: false };
 }
 
 /**
  * Closes every window to the tray, then closes them for real as the
  * ten-minute rule does (`background/hidden-windows.ts`), waits for main to
- * give back its free heap (`heapGivenBack`), and reports the memory of the
+ * give back its free heap (`waitForHeapGivenBack`), and reports the memory of the
  * app's processes (main, GPU, utilities; the host has its own
  * line) and their CPU over ten idle seconds. Leaves the app running with
  * no window.
@@ -61,10 +73,12 @@ export async function trayTour({ app, report }, budgets) {
     return;
   }
   await wait(SETTLE_MS);
-  const waited = await heapGivenBack(app);
+  const { waited, givenBack } = await waitForHeapGivenBack(app);
   report.note(
     'tray.heapBack',
-    'seconds main took to give back its free JavaScript heap',
+    givenBack
+      ? 'seconds main took to give back its free JavaScript heap'
+      : `main's free JavaScript heap not given back within ${HEAP_BACK_MS / 1000} s`,
     waited / 1000,
     's',
   );
